@@ -463,7 +463,7 @@ async function boot() {
     for (const code of window.__CVK_INLINE_SCRIPTS)
       (0, eval)(code);
   } else {
-    for (const src of ['js/audio-data-1.js','js/audio-data-2.js','js/audio-data-3.js','js/audio-data-4.js','js/audio.js', 'js/game.js']) {
+    for (const src of ['js/audio-data-1.js','js/audio-data-2.js','js/audio-data-3.js','js/audio-data-4.js','js/audio-data-5.js','js/audio-data-6.js','js/audio-data-7.js','js/audio-data-8.js','js/audio.js', 'js/game.js']) {
       await new Promise((resolve, reject) => {
         const s = document.createElement('script');
         s.src = src; s.onload = resolve; s.onerror = reject;
