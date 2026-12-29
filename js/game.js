@@ -22,7 +22,7 @@
    ingredients exist as data only. */
 (function () {
   'use strict';
-  var VERSION = '4.3.0-phase9-ingredients';
+  var VERSION = '4.4.0-phase10-levels-methods';
   var POTATO_SCALE = 0.78; // Phase 1.2: 22% smaller, whole character+face
 
   /* Ingredient data (only potato is playable in Phase 1). Juice colour is
@@ -253,27 +253,96 @@
   Object.keys(INGREDIENTS).forEach(function (id) {
     INGREDIENTS[id].rig = RIG_PROFILES[id];
   });
+  /* ===== PHASE 10: 11 main levels + 6 cooking methods =====
+     methods[] = Sequence D stages (L8 fries, then simmers). Eggplant +
+     cucumber stay as always-unlocked bonus cards so no character is
+     lost. All 12 ingredients appear across the 11 dishes + bonus. */
+  var METHODS = {
+    boiling:  { label:'Boiling',        verb:'STIR',      vessel:'pot',
+      addText:'Tap the glowing piece into the pot!',
+      cookText:'Boiling! Tap STIR!',
+      doneText:'Boiled together, sad and tired. No smiles. Not one.' },
+    frying:   { label:'Frying',         verb:'TOSS',      vessel:'wok',
+      addText:'Tap the glowing piece into the hot wok!',
+      cookText:'Sizzling! Tap TOSS!',
+      doneText:'Fried and browned, sad and tired. No smiles. Not one.' },
+    pan:      { label:'Pan Cooking',    verb:'STIR',      vessel:'skillet',
+      addText:'Tap the glowing piece into the skillet!',
+      cookText:'Pan cooking! Tap STIR!',
+      doneText:'Pan-cooked in sauce, sad and tired. No smiles. Not one.' },
+    pressure: { label:'Pressure Cooking', verb:'CLOSE LID', vessel:'pressure cooker',
+      addText:'Tap the glowing piece into the pressure cooker!',
+      cookText:'Pressure building… whistle!',
+      doneText:'Pressure-cooked, steamed and tired. No smiles. Not one.' },
+    simmering:{ label:'Simmering',      verb:'STIR',      vessel:'saucepan',
+      addText:'Tap the glowing piece into the saucepan!',
+      cookText:'Simmering… tap STIR!',
+      doneText:'Simmered soft, sad and tired. No smiles. Not one.' },
+    oven:     { label:'Oven Baking',    verb:'CLOSE DOOR', vessel:'oven tray',
+      addText:'Tap the glowing piece onto the oven tray!',
+      cookText:'Baking… wait for the ding!',
+      doneText:'Baked golden, sad and tired. No smiles. Not one.' }
+  };
   var LEVELS = [
-    { name:'Potato Soup', method:'Boiling', icon:'', items:['potato'] },
-    { name:'Tomato Soup', method:'Boiling', icon:'', items:['tomato','onion'] },
-    { name:'Vegetable Soup', method:'Boiling', icon:'', items:['potato','carrot','onion','tomato'] },
-    { name:'Carrot Stew', method:'Simmering', icon:'', items:['carrot','potato'] },
-    { name:'Mixed Vegetable Curry', method:'Simmering', icon:'', items:['tomato','onion','pepper','eggplant'] },
-    /* PHASE 9 bonus cards: single-ingredient A-D levels so the six new
-       ingredients are playable before Phase 10's 11 levels/methods.
-       Always unlocked for testing; main progression stays 5 levels. */
-    { name:'Cucumber Salad', method:'Boiling', icon:'', bonus:true, items:['cucumber'] },
-    { name:'Apple Dessert', method:'Boiling', icon:'', bonus:true, items:['apple'] },
-    { name:'Beetroot Stew', method:'Boiling', icon:'', bonus:true, items:['beetroot'] },
-    { name:'Strawberry Dessert', method:'Boiling', icon:'', bonus:true, items:['strawberry'] },
-    { name:'Lemon Soup', method:'Boiling', icon:'', bonus:true, items:['lemon'] },
-    { name:'Mushroom Curry', method:'Boiling', icon:'', bonus:true, items:['mushroom'] }
+    { name:'Potato Soup', methods:['boiling'], items:['potato'] },
+    { name:'Tomato Soup', methods:['boiling'], items:['tomato','onion'] },
+    { name:'Vegetable Stir-Fry', methods:['frying'], items:['carrot','pepper','mushroom'] },
+    { name:'Potato Curry', methods:['pan'], items:['potato','tomato','onion'] },
+    { name:'Carrot Soup', methods:['boiling'], items:['carrot','onion'] },
+    { name:'Apple Dessert', methods:['pan'], items:['apple','lemon'] },
+    { name:'Beetroot Stew', methods:['pressure'], items:['beetroot','potato'] },
+    { name:'Mushroom Curry', methods:['frying','simmering'], items:['mushroom','onion','tomato'] },
+    { name:'Stuffed Bell Pepper', methods:['oven'], items:['pepper','tomato','onion'] },
+    { name:'Strawberry Dessert', methods:['simmering'], items:['strawberry','apple'] },
+    { name:'Mixed Vegetable Pressure Curry', methods:['pressure'],
+      items:['carrot','potato','beetroot','pepper'] },
+    /* Bonus cards: always unlocked, no character lost. */
+    { name:'Eggplant Curry', methods:['pan'], bonus:true, items:['eggplant'] },
+    { name:'Cucumber Salad', methods:['boiling'], bonus:true, items:['cucumber'] }
   ];
-  var MAIN_LEVEL_COUNT = 5;
-  var levelIndex = 0, unlockedLevel = 0; // persisted unlock progression
-  try { unlockedLevel = Math.min(MAIN_LEVEL_COUNT - 1,
-    Math.max(0, parseInt(localStorage.getItem('cvk-unlocked') || '0', 10) || 0)); } catch (e) {}
-  function saveUnlocks(){ try { localStorage.setItem('cvk-unlocked', String(unlockedLevel)); } catch (e) {} }
+  var MAIN_LEVEL_COUNT = 11;
+  function methodLabel(lv) {
+    return lv.methods.map(function (m) { return METHODS[m].label; }).join(' \u2192 ');
+  }
+  /* Progress + migration: v4.3 saved cvk-unlocked (index, 5 mains) and
+     cvk-stars-v1 (array by old index). v4.4 saves cvk-progress-v44.
+     Migration keeps at least the same number of main levels unlocked
+     and carries stars across by matching dish name. Old keys are left
+     untouched so a rollback still sees its own progress. */
+  var levelIndex = 0, unlockedLevel = 0, bestStars = [];
+  var progressMigrated = false;
+  (function loadProgress() {
+    try {
+      var raw = localStorage.getItem('cvk-progress-v44');
+      if (raw) {
+        var d = JSON.parse(raw) || {};
+        unlockedLevel = Math.min(MAIN_LEVEL_COUNT - 1,
+          Math.max(0, parseInt(d.unlocked, 10) || 0));
+        bestStars = Array.isArray(d.stars) ? d.stars.slice(0, LEVELS.length) : [];
+        return;
+      }
+      var oldUnlocked = Math.max(0,
+        parseInt(localStorage.getItem('cvk-unlocked') || '0', 10) || 0);
+      var oldStars = [];
+      try { oldStars = JSON.parse(localStorage.getItem('cvk-stars-v1') || '[]') || []; }
+      catch (e2) { oldStars = []; }
+      var OLD_NAMES = ['Potato Soup','Tomato Soup','Vegetable Soup','Carrot Stew',
+        'Mixed Vegetable Curry','Cucumber Salad','Apple Dessert','Beetroot Stew',
+        'Strawberry Dessert','Lemon Soup','Mushroom Curry'];
+      unlockedLevel = Math.min(MAIN_LEVEL_COUNT - 1, oldUnlocked);
+      bestStars = LEVELS.map(function (lv) {
+        var oi = OLD_NAMES.indexOf(lv.name);
+        return oi >= 0 ? Math.min(3, Math.max(0, oldStars[oi] || 0)) : 0;
+      });
+      progressMigrated = oldUnlocked > 0 || oldStars.some(function (v) { return v > 0; });
+    } catch (e) { unlockedLevel = 0; bestStars = []; }
+  })();
+  function saveProgress() {
+    try { localStorage.setItem('cvk-progress-v44', JSON.stringify(
+      { unlocked: unlockedLevel, stars: bestStars })); } catch (e) {}
+  }
+  if (progressMigrated) saveProgress();
+  function saveUnlocks(){ saveProgress(); }
   var CUR = INGREDIENTS.potato; // ingredient whose shape is being built/cut
   var ING = CUR;
   function levelDef(){ return LEVELS[levelIndex]; }
@@ -603,6 +672,10 @@
   var POT_POS = new THREE.Vector3(0, 0, -0.38); // cooking scene only
   var POT_RIM_Y = 0.58, WATER_Y = 0.54;
   var waterMesh = null, waterBase = null, potHit = null, potGlow = null;
+  /* Phase 10 method equipment: one group per cooking method, toggled in
+     Sequence D. Names start 'method-' so mergeStatic never fuses them. */
+  var methodGroups = {}, stoveHobGroup = null, cookUtensil = null;
+  var cookRefs = {}; // lid/door/tray/sauce/oil/shimmer/glow parts
   var waterTint = 0;
   var WATER_CLEAR = new THREE.Color(0x1d5a72);
   var WATER_JUICY = new THREE.Color(0xc98a68);
@@ -785,17 +858,21 @@
     // dark stove top filling frame, glowing burner, HUGE top-down pot
     var stove = mesh(new THREE.BoxGeometry(9,0.1,9), mat(0x14181e,0.5,0.3), 0,-0.05,0.4, cookGroup);
     stove.castShadow=false;
-    mesh(new THREE.BoxGeometry(3.3,0.06,5.4), mat(0x1b212a,0.42,0.35), 0,0.02,0.3, cookGroup).castShadow=false;
-    var pot = new THREE.Group(); pot.position.copy(POT_POS); pot.name='pot'; cookGroup.add(pot);
+    stoveHobGroup = new THREE.Group(); stoveHobGroup.name = 'method-stove';
+    cookGroup.add(stoveHobGroup);
+    mesh(new THREE.BoxGeometry(3.3,0.06,5.4), mat(0x1b212a,0.42,0.35), 0,0.02,0.3, stoveHobGroup).castShadow=false;
+    var boilGroup = new THREE.Group(); boilGroup.name = 'method-boiling';
+    cookGroup.add(boilGroup); methodGroups.boiling = boilGroup;
+    var pot = new THREE.Group(); pot.position.copy(POT_POS); pot.name='pot'; boilGroup.add(pot);
     mesh(new THREE.CylinderGeometry(1.52,1.52,0.06,40), mat(0x171d26,0.6), 0,0.06,0,pot);
     potGlow = mesh(new THREE.TorusGeometry(1.38,0.07,10,44),
       new THREE.MeshBasicMaterial({ color: col(0x3a7bff), transparent:true, opacity:0.75 }), 0,0.1,0,pot);
     potGlow.rotation.x=Math.PI/2; potGlow.castShadow=potGlow.receiveShadow=false;
     var lid = mesh(new THREE.CylinderGeometry(1.05,1.12,0.09,40),
       new THREE.MeshStandardMaterial({ color: col(0xaeb9c2), roughness:0.32, metalness:0.9,
-        envMapIntensity:1.1 }), -2.05, 0.5, 0.9, cookGroup);
+        envMapIntensity:1.1 }), -2.05, 0.5, 0.9, boilGroup);
     lid.rotation.z = 1.25; lid.rotation.y = 0.4; lid.name = 'pot-lid';
-    var lidKnob = mesh(new THREE.SphereGeometry(0.14,16,12), mat(0x14171b,0.45,0.4), -2.32, 0.95, 0.9, cookGroup);
+    var lidKnob = mesh(new THREE.SphereGeometry(0.14,16,12), mat(0x14171b,0.45,0.4), -2.32, 0.95, 0.9, boilGroup);
     lidKnob.castShadow = false;
     var potOuter = mesh(new THREE.CylinderGeometry(1.34,1.18,0.56,44,1,true),
       new THREE.MeshStandardMaterial({ color: col(0xa7b3bd), roughness:0.34, metalness:0.9, side:THREE.DoubleSide, normalMap: detailMaps().normal, normalScale: new THREE.Vector2(0.12,0.12), envMapIntensity:1.15 }),
@@ -827,16 +904,16 @@
       new THREE.MeshBasicMaterial({ visible:false }));
     potHit.position.set(0,0.5,0); potHit.name='pot-hit'; pot.add(potHit);
     // stove front panel along the bottom edge, knobs mounted on it
-    var panel = mesh(new THREE.BoxGeometry(3.3,0.07,0.68), mat(0x1e242e,0.45,0.4), 0,0.035,2.86,cookGroup);
+    var panel = mesh(new THREE.BoxGeometry(3.3,0.07,0.68), mat(0x1e242e,0.45,0.4), 0,0.035,2.86,stoveHobGroup);
     panel.castShadow=false; panel.name='stove-panel';
-    var panelEdge = mesh(new THREE.BoxGeometry(3.3,0.025,0.05), mat(0x8b98a4,0.3,0.8), 0,0.075,2.54,cookGroup);
+    var panelEdge = mesh(new THREE.BoxGeometry(3.3,0.025,0.05), mat(0x8b98a4,0.3,0.8), 0,0.075,2.54,stoveHobGroup);
     panelEdge.castShadow=false;
     [-0.95,0.95].forEach(function(x){
-      var base = mesh(new THREE.CylinderGeometry(0.21,0.21,0.03,24), mat(0x232b36,0.5,0.3), x,0.085,2.86,cookGroup);
+      var base = mesh(new THREE.CylinderGeometry(0.21,0.21,0.03,24), mat(0x232b36,0.5,0.3), x,0.085,2.86,stoveHobGroup);
       base.castShadow=false;
-      var knob = mesh(new THREE.CylinderGeometry(0.16,0.17,0.1,24), mat(0x2a2f36,0.4,0.6), x,0.13,2.86,cookGroup);
+      var knob = mesh(new THREE.CylinderGeometry(0.16,0.17,0.1,24), mat(0x2a2f36,0.4,0.6), x,0.13,2.86,stoveHobGroup);
       knob.castShadow=false;
-      var mark = mesh(new THREE.BoxGeometry(0.04,0.03,0.12), mat(0xb08a4a,0.4,0.7), x,0.19,2.79,cookGroup);
+      var mark = mesh(new THREE.BoxGeometry(0.04,0.03,0.12), mat(0xb08a4a,0.4,0.7), x,0.19,2.79,stoveHobGroup);
       mark.castShadow=false;
     });
     // small rimmed ceramic tray at bottom holding the 4 pieces in a row
@@ -877,6 +954,262 @@
     trayRing = mesh(new THREE.TorusGeometry(0.42,0.035,8,32),
       new THREE.MeshBasicMaterial({ color: col(0xffd23f), transparent:true, opacity:0.95 }), 0,0.12,2.02,cookGroup);
     trayRing.rotation.x=Math.PI/2; trayRing.castShadow=false; trayRing.name='next-highlight';
+    /* ===== PHASE 10 equipment: wok / skillet / pressure / saucepan /
+       oven. Each group is named method-* (mergeStatic skips them) and
+       only the active method's group is visible in Sequence D. ===== */
+    var steel = function (c, r) {
+      return new THREE.MeshStandardMaterial({ color: col(c), roughness: r || 0.32,
+        metalness: 0.9, envMapIntensity: 1.1, side: THREE.DoubleSide,
+        normalMap: detailMaps().normal,
+        normalScale: new THREE.Vector2(0.1, 0.1) });
+    };
+    var iron = function (c) {
+      return new THREE.MeshStandardMaterial({ color: col(c || 0x1d2126),
+        roughness: 0.46, metalness: 0.72, envMapIntensity: 0.8,
+        side: THREE.DoubleSide, normalMap: detailMaps().normal,
+        normalScale: new THREE.Vector2(0.22, 0.22) });
+    };
+    function burnerGlow(parent, r, color) {
+      var g = mesh(new THREE.TorusGeometry(r, 0.06, 10, 44),
+        new THREE.MeshBasicMaterial({ color: col(color || 0x3a7bff),
+          transparent: true, opacity: 0.7 }), 0, 0.09, 0, parent);
+      g.rotation.x = Math.PI / 2; g.castShadow = g.receiveShadow = false;
+      return g;
+    }
+    function longHandle(parent, angle, len, y, thick) {
+      var h = new THREE.Group(); h.position.set(0, y, 0);
+      h.rotation.y = angle; parent.add(h);
+      var bar = mesh(new THREE.CylinderGeometry(thick || 0.075, thick || 0.075,
+        len, 14), mat(0x14171b, 0.5, 0.5), 1.18 + len / 2, 0, 0, h);
+      bar.rotation.z = Math.PI / 2;
+      mesh(new THREE.SphereGeometry((thick || 0.075) * 1.15, 12, 10),
+        mat(0x14171b, 0.5, 0.5), 1.18 + len, 0, 0, h).castShadow = false;
+      var neck = mesh(new THREE.BoxGeometry(0.34, 0.07, 0.16),
+        steel(0x8b98a4, 0.35), 1.22, 0, 0, h);
+      neck.castShadow = false;
+      return h;
+    }
+    function liquidDisc(parent, r, y, color, rough, opacity) {
+      var d = mesh(new THREE.CircleGeometry(r, 44),
+        new THREE.MeshStandardMaterial({ color: col(color),
+          roughness: rough == null ? 0.14 : rough, metalness: 0.05,
+          transparent: true, opacity: opacity == null ? 0.97 : opacity,
+          emissive: col(color), emissiveIntensity: 0.05 }),
+        0, y, 0, parent);
+      d.rotation.x = -Math.PI / 2; d.castShadow = false;
+      d.receiveShadow = true;
+      return d;
+    }
+
+    /* ---- FRYING: dark iron wok, glossy oil, long handle ---- */
+    var wokG = new THREE.Group(); wokG.name = 'method-frying';
+    wokG.position.copy(POT_POS); cookGroup.add(wokG);
+    methodGroups.frying = wokG;
+    burnerGlow(wokG, 1.05, 0xff7a2a);
+    var wokPts = [];
+    for (var wi = 0; wi <= 12; wi++) {
+      var wt = wi / 12;
+      wokPts.push(new THREE.Vector2(0.18 + wt * 1.3, 0.1 + wt * wt * 0.5));
+    }
+    mesh(new THREE.LatheGeometry(wokPts, 44), iron(0x23272d), 0, 0, 0, wokG);
+    var wokRim = mesh(new THREE.TorusGeometry(1.48, 0.045, 10, 48),
+      steel(0x6d7a85, 0.4), 0, 0.6, 0, wokG);
+    wokRim.rotation.x = Math.PI / 2;
+    cookRefs.oil = liquidDisc(wokG, 1.08, 0.42, 0x7a4d0e, 0.08, 0.95);
+    longHandle(wokG, -0.88, 0.9, 0.52, 0.07);
+    var wokLoop = mesh(new THREE.TorusGeometry(0.17, 0.04, 8, 20),
+      iron(0x2a2f36), -1.52, 0.52, -0.35, wokG);
+    wokLoop.rotation.y = Math.PI / 2; wokLoop.rotation.x = 0.5;
+
+    /* ---- PAN: cast-iron skillet, sauce surface, handle ---- */
+    var panG = new THREE.Group(); panG.name = 'method-pan';
+    panG.position.copy(POT_POS); cookGroup.add(panG);
+    methodGroups.pan = panG;
+    burnerGlow(panG, 1.18, 0xff7a2a);
+    mesh(new THREE.CylinderGeometry(1.42, 1.28, 0.3, 44, 1, true),
+      iron(0x1a1e23), 0, 0.36, 0, panG);
+    mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.06, 44), iron(0x22262c),
+      0, 0.22, 0, panG);
+    var panRim = mesh(new THREE.TorusGeometry(1.42, 0.05, 10, 48),
+      iron(0x30363f), 0, 0.51, 0, panG);
+    panRim.rotation.x = Math.PI / 2;
+    cookRefs.sauce = liquidDisc(panG, 1.3, 0.47, 0x6e1f0e, 0.22, 0.98);
+    longHandle(panG, -0.85, 0.88, 0.42, 0.09);
+    var panLoop = mesh(new THREE.TorusGeometry(0.15, 0.045, 8, 20),
+      iron(0x22262c), -1.5, 0.42, -0.3, panG);
+    panLoop.rotation.y = Math.PI / 2;
+
+    /* ---- SIMMERING: steel saucepan, creamy liquid, long handle ---- */
+    var simG = new THREE.Group(); simG.name = 'method-simmering';
+    simG.position.copy(POT_POS); cookGroup.add(simG);
+    methodGroups.simmering = simG;
+    burnerGlow(simG, 0.98, 0x3a7bff);
+    mesh(new THREE.CylinderGeometry(1.16, 1.04, 0.66, 44, 1, true),
+      steel(0xa7b3bd), 0, 0.42, 0, simG);
+    mesh(new THREE.CylinderGeometry(1.04, 1.04, 0.05, 44),
+      steel(0x6d7a85, 0.45), 0, 0.11, 0, simG);
+    var simRim = mesh(new THREE.TorusGeometry(1.16, 0.055, 10, 48),
+      steel(0xc3ccd3, 0.26), 0, 0.75, 0, simG);
+    simRim.rotation.x = Math.PI / 2;
+    cookRefs.simLiquid = liquidDisc(simG, 1.05, 0.66, 0x7a3c16, 0.2, 0.97);
+    longHandle(simG, -0.88, 0.9, 0.62, 0.065);
+    var simLid = mesh(new THREE.CylinderGeometry(0.82, 0.88, 0.07, 36),
+      steel(0xaeb9c2), -1.95, 0.42, 1.05, simG);
+    simLid.rotation.z = 1.22; simLid.rotation.y = 0.35;
+    mesh(new THREE.SphereGeometry(0.11, 14, 10), mat(0x14171b, 0.45, 0.4),
+      -2.16, 0.8, 1.05, simG).castShadow = false;
+
+    /* ---- PRESSURE: tall steel cooker + animated locking lid ---- */
+    var presG = new THREE.Group(); presG.name = 'method-pressure';
+    presG.position.copy(POT_POS); cookGroup.add(presG);
+    methodGroups.pressure = presG;
+    burnerGlow(presG, 1.15, 0xff7a2a);
+    mesh(new THREE.CylinderGeometry(1.3, 1.16, 0.88, 44, 1, true),
+      steel(0x9aa8b4), 0, 0.52, 0, presG);
+    mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.06, 44),
+      steel(0x6d7a85, 0.45), 0, 0.1, 0, presG);
+    var presRim = mesh(new THREE.TorusGeometry(1.3, 0.06, 10, 48),
+      steel(0xd4dce2, 0.24), 0, 0.96, 0, presG);
+    presRim.rotation.x = Math.PI / 2;
+    cookRefs.presLiquid = liquidDisc(presG, 1.18, 0.8, 0x5c1f2a, 0.18, 0.97);
+    [-1, 1].forEach(function (sd) {
+      var ph = mesh(new THREE.TorusGeometry(0.26, 0.07, 10, 22),
+        mat(0x14171b, 0.5, 0.5), sd * 1.48, 0.72, 0, presG);
+      ph.rotation.y = Math.PI / 2; ph.scale.set(1, 0.72, 1);
+    });
+    var presLid = new THREE.Group(); presLid.name = 'method-pressure-lid';
+    presG.add(presLid); cookRefs.presLid = presLid;
+    var lidDome = mesh(new THREE.SphereGeometry(1.34, 44, 18, 0,
+      Math.PI * 2, 0, Math.PI * 0.42), steel(0xc8d2da, 0.38), 0, 0.62, 0,
+      presLid);
+    lidDome.scale.y = 0.62;
+    var lidSkirt = mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.16, 44, 1,
+      true), steel(0x8b98a4, 0.35), 0, 0.94, 0, presLid);
+    lidSkirt.castShadow = false;
+    var lidBar = mesh(new THREE.BoxGeometry(1.7, 0.09, 0.2),
+      mat(0x14171b, 0.5, 0.5), 0, 1.56, 0, presLid);
+    lidBar.castShadow = false;
+    [-0.62, 0.62].forEach(function (lx) {
+      mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 10),
+        steel(0x6d7a85, 0.4), lx, 1.42, 0, presLid).castShadow = false;
+    });
+    // whistle valve: stem + black cap (steam bursts from here)
+    mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.24, 12),
+      steel(0xd4dce2, 0.25), 0.42, 1.34, 0.18, presLid).castShadow = false;
+    cookRefs.whistleCap = mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.14,
+      14), mat(0x1c1f24, 0.45, 0.5), 0.42, 1.5, 0.18, presLid);
+    cookRefs.whistleCap.castShadow = false;
+    cookRefs.presPin = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16,
+      10), new THREE.MeshStandardMaterial({ color: col(0xd83a2a),
+        roughness: 0.4, emissive: col(0xd83a2a), emissiveIntensity: 0.25 }),
+      -0.42, 1.3, 0.18, presLid);
+    cookRefs.presPin.castShadow = false;
+
+    /* ---- OVEN: glowing cavity, tray, door, dial, heat shimmer ---- */
+    var ovenG = new THREE.Group(); ovenG.name = 'method-oven';
+    ovenG.position.set(0, 0, POT_POS.z); cookGroup.add(ovenG);
+    methodGroups.oven = ovenG;
+    var ovenBody = iron(0x232830), ovenInner = iron(0x2e2118);
+    // floor + back wall (glowing) + side walls + top frame
+    mesh(new THREE.BoxGeometry(3.3, 0.12, 3.1), ovenBody, 0, 0.06, 0, ovenG)
+      .castShadow = false;
+    var ovenBack = mesh(new THREE.BoxGeometry(3.1, 1.9, 0.14),
+      new THREE.MeshStandardMaterial({ color: col(0x3a1c0c), roughness: 0.7,
+        emissive: col(0xff5a14), emissiveIntensity: 0.55 }),
+      0, 0.95, -1.48, ovenG);
+    ovenBack.castShadow = false; cookRefs.ovenBack = ovenBack;
+    [-1, 1].forEach(function (sd) {
+      mesh(new THREE.BoxGeometry(0.16, 1.5, 3.1), ovenInner, sd * 1.57, 0.75,
+        0, ovenG).castShadow = false;
+    });
+    mesh(new THREE.BoxGeometry(3.3, 0.16, 0.5), ovenBody, 0, 1.52, -1.3,
+      ovenG).castShadow = false;
+    // heating coils on the back wall (glowing tubes)
+    cookRefs.coils = [];
+    for (var ci2 = 0; ci2 < 3; ci2++) {
+      var coil = mesh(new THREE.TorusGeometry(0.52 - ci2 * 0.13, 0.035, 8,
+        36), new THREE.MeshBasicMaterial({ color: col(0xff8a30),
+          transparent: true, opacity: 0.95 }), 0, 0.95, -1.38, ovenG);
+      coil.castShadow = coil.receiveShadow = false;
+      cookRefs.coils.push(coil);
+    }
+    // control strip with timer dial + red lamp (back top)
+    mesh(new THREE.BoxGeometry(3.3, 0.34, 0.18), ovenBody, 0, 1.78, -1.42,
+      ovenG).castShadow = false;
+    var dial = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 24),
+      steel(0xc3ccd3, 0.3), -0.85, 1.78, -1.3, ovenG);
+    dial.rotation.x = Math.PI / 2; dial.castShadow = false;
+    cookRefs.ovenDialMark = mesh(new THREE.BoxGeometry(0.035, 0.13, 0.03),
+      mat(0xd83a2a, 0.4), -0.85, 1.88, -1.24, ovenG);
+    cookRefs.ovenDialMark.castShadow = false;
+    cookRefs.ovenLamp = mesh(new THREE.SphereGeometry(0.07, 14, 10),
+      new THREE.MeshBasicMaterial({ color: col(0xff3a22) }), 0.85, 1.78,
+      -1.3, ovenG);
+    cookRefs.ovenLamp.castShadow = false;
+    // wire rack lines under the tray
+    for (var rk = 0; rk < 5; rk++) {
+      var rackBar = mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.9, 8),
+        steel(0x8b98a4, 0.35), 0, 0.3, -1.0 + rk * 0.5, ovenG);
+      rackBar.rotation.z = Math.PI / 2; rackBar.castShadow = false;
+    }
+    // baking tray (slides out at the end) with rim + handles
+    var ovenTray = new THREE.Group(); ovenTray.name = 'method-oven-tray';
+    ovenTray.position.set(0, 0.34, 0); ovenG.add(ovenTray);
+    cookRefs.ovenTray = ovenTray;
+    mesh(new THREE.BoxGeometry(2.7, 0.07, 1.95), iron(0x30363f), 0, 0, 0,
+      ovenTray).castShadow = false;
+    mesh(new THREE.BoxGeometry(2.5, 0.03, 1.75),
+      new THREE.MeshStandardMaterial({ color: col(0x8f7f63), roughness: 0.9 }),
+      0, 0.05, 0, ovenTray).castShadow = false; // parchment
+    [[0, -0.98, 2.7, 0.07], [0, 0.98, 2.7, 0.07],
+     [-1.35, 0, 0.07, 1.95], [1.35, 0, 0.07, 1.95]].forEach(function (r) {
+      mesh(new THREE.BoxGeometry(r[2], 0.2, r[3]), iron(0x3a424c), r[0],
+        0.08, r[1], ovenTray).castShadow = false;
+    });
+    // oven door: front panel hinged at the bottom, window + handle
+    var ovenDoor = new THREE.Group(); ovenDoor.name = 'method-oven-door';
+    ovenDoor.position.set(-1.65, 0.1, 1.55); ovenG.add(ovenDoor);
+    cookRefs.ovenDoor = ovenDoor;
+    mesh(new THREE.BoxGeometry(3.3, 1.45, 0.12), ovenBody, 1.65, 0.72, 0,
+      ovenDoor).castShadow = false;
+    var doorWin = mesh(new THREE.BoxGeometry(2.3, 0.85, 0.05),
+      new THREE.MeshStandardMaterial({ color: col(0x2a1608), roughness: 0.15,
+        metalness: 0.3, emissive: col(0xff6a1e), emissiveIntensity: 0.5,
+        transparent: true, opacity: 0.92 }), 1.65, 0.72, 0.07, ovenDoor);
+    doorWin.castShadow = false; cookRefs.doorWin = doorWin;
+    var doorBar = mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.6, 12),
+      steel(0xc3ccd3, 0.28), 1.65, 1.38, 0.18, ovenDoor);
+    doorBar.rotation.z = Math.PI / 2; doorBar.castShadow = false;
+    // heat shimmer planes above the tray
+    cookRefs.shimmer = [];
+    for (var sh2 = 0; sh2 < 3; sh2++) {
+      var shim = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.9, 12, 1),
+        new THREE.MeshBasicMaterial({ color: col(0xffc37a), transparent: true,
+          opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false,
+          side: THREE.DoubleSide }));
+      shim.position.set(0, 0.85, -0.5 + sh2 * 0.5);
+      shim.rotation.x = -0.5; shim.renderOrder = 6; shim.castShadow = false;
+      ovenG.add(shim); cookRefs.shimmer.push(shim);
+    }
+    cookRefs.ovenLight = new THREE.PointLight(0xff7a2a, 0, 7, 1.6);
+    cookRefs.ovenLight.position.set(0, 1.1, 0.4); ovenG.add(cookRefs.ovenLight);
+
+    /* ---- stir spoon / spatula utensil (animated while cooking) ---- */
+    cookUtensil = new THREE.Group(); cookUtensil.name = 'method-utensil';
+    cookUtensil.visible = false; cookGroup.add(cookUtensil);
+    var spoonHead = mesh(new THREE.SphereGeometry(0.21, 18, 12),
+      mat(0x8a5c34, 0.62), 0, 0, 0, cookUtensil);
+    spoonHead.scale.set(1, 0.32, 1.35); spoonHead.name = 'utensil-spoon';
+    var spatHead = mesh(new THREE.BoxGeometry(0.32, 0.04, 0.42),
+      steel(0x5a646e, 0.45), 0, 0, 0, cookUtensil);
+    spatHead.name = 'utensil-spatula'; spatHead.visible = false;
+    var uHandle = mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.7, 12),
+      mat(0x6e4526, 0.66), 0.62, 0.42, -0.62, cookUtensil);
+    uHandle.rotation.z = -0.85; uHandle.rotation.x = 0.85;
+    cookRefs.spoonHead = spoonHead; cookRefs.spatHead = spatHead;
+    Object.keys(methodGroups).forEach(function (k) {
+      methodGroups[k].visible = k === 'boiling';
+    });
   })();
 
   /* ================= the ONE potato: parametric slicing =================
@@ -2476,6 +2809,7 @@
       opacity: 0.55, colorHex: 0, bornSeq: null, elong: 1.35 });
   }
   function spawnPuddle(x, z, colorHex, opts) {
+    if (typeof sceneMode !== 'undefined' && sceneMode === 'cook') return false;
     opts = opts || {};
     var cHex = colorHex || ING.juice;
     var px = opts.exact ? x : x + (Math.random() - 0.5) * 0.35;
@@ -2551,7 +2885,7 @@
       var r = rings[i]; if (r.active) continue;
       r.active = true; r.t = 0; r.big = big ? 2.4 : 1.5;
       r.mesh.visible = true;
-      r.mesh.position.set(x, WATER_Y + 0.03, z);
+      r.mesh.position.set(x, ((typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y) + 0.03, z);
       r.mesh.scale.setScalar(0.35);
       return;
     }
@@ -2585,7 +2919,7 @@
         f.size = 0.7 + Math.random() * 1.15;
         f.vx = (Math.random() - 0.5) * 0.12; f.vz = (Math.random() - 0.5) * 0.12;
         f.mesh.visible = true;
-        f.mesh.position.set(x + (Math.random() - 0.5) * 0.5, WATER_Y + 0.045,
+        f.mesh.position.set(x + (Math.random() - 0.5) * 0.5, ((typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y) + 0.045,
           z + (Math.random() - 0.5) * 0.5);
         f.mesh.material.color.copy(col(colorHex));
         f.mesh.material.emissive.copy(col(colorHex));
@@ -2675,7 +3009,7 @@
       b.vy = 0.24 + Math.random() * 0.3;
       b.wob = Math.random() * 9;
       b.mesh.visible = true;
-      b.mesh.position.set(bx, WATER_Y - 0.04 + Math.random() * 0.05, bz);
+      b.mesh.position.set(bx, ((typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y) - 0.04 + Math.random() * 0.05, bz);
       b.mesh.scale.setScalar(b.size * 0.4);
       return;
     }
@@ -2690,9 +3024,9 @@
       if (!b.active) continue;
       b.mesh.position.y += b.vy * dt;
       b.mesh.position.x += Math.sin(elapsed * 9 + b.wob) * 0.12 * dt;
-      var grow = clamp(1 - (WATER_Y - b.mesh.position.y) / 0.3, 0.35, 1.15);
+      var grow = clamp(1 - (((typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y) - b.mesh.position.y) / 0.3, 0.35, 1.15);
       b.mesh.scale.setScalar(b.size * grow);
-      if (b.mesh.position.y >= WATER_Y + 0.08) {
+      if (b.mesh.position.y >= ((typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y) + 0.08) {
         b.active = false; b.mesh.visible = false;
         if (Math.random() < 0.1) CVKAudio.bubblePop();
       }
@@ -2719,19 +3053,24 @@
     sm.visible = false; scene.add(sm);
     steam.push({ mesh: sm, active: false, life: 0, maxLife: 1, vx: 0, vy: 0 });
   }
-  function spawnSteam() {
+  function spawnSteamAt(x, y, z, power) {
     for (var i = 0; i < steam.length; i++) {
       var s = steam[i];
       if (s.active) continue;
       s.active = true; s.life = 0; s.maxLife = 1.9 + Math.random() * 1.1;
-      s.vx = (Math.random() - 0.5) * 0.1; s.vy = 0.42 + Math.random() * 0.26;
+      s.vx = (Math.random() - 0.5) * 0.1 * (power || 1);
+      s.vy = (0.42 + Math.random() * 0.26) * (power || 1);
       s.mesh.visible = true;
-      var sa = Math.random() * Math.PI * 2, sr = Math.sqrt(Math.random()) * 0.85;
-      s.mesh.position.set(POT_POS.x + Math.cos(sa) * sr,
-        WATER_Y + 0.16, POT_POS.z + Math.sin(sa) * sr);
+      s.mesh.position.set(x, y, z);
       s.mesh.scale.set(0.5, 0.72, 1);
       return;
     }
+  }
+  function spawnSteam() {
+    var sa = Math.random() * Math.PI * 2, sr = Math.sqrt(Math.random()) * 0.85;
+    var sy = (typeof cook !== 'undefined' && cook) ? cookSurfaceY() : WATER_Y;
+    spawnSteamAt(POT_POS.x + Math.cos(sa) * sr, sy + 0.16,
+      POT_POS.z + Math.sin(sa) * sr, 1);
   }
   function updateSteam(dt, boiling) {
     if (boiling > 0) {
@@ -3352,9 +3691,15 @@
   /* Pot visual centres: 4 = 2x2, 8 = 4x2, 16 = 4x4, all well inside the
      water radius (1.24) with spacing wider than any piece at pot scale. */
   function potCenterFor(i, n) {
-    if (n <= 4) return gridCenter(i, 2, 2, 0.92, 0.88, POT_POS.x, WATER_Y + 0.15, POT_POS.z, 0.012);
-    if (n <= 8) return gridCenter(i, 4, 2, 0.52, 0.74, POT_POS.x, WATER_Y + 0.15, POT_POS.z, 0.012);
-    return gridCenter(i, 4, 4, 0.5, 0.5, POT_POS.x, WATER_Y + 0.15, POT_POS.z, 0.01);
+    var y = (typeof cook !== 'undefined' && cook) ? cookPieceY() : WATER_Y + 0.15;
+    if (typeof cook !== 'undefined' && cook && cook.method === 'oven') {
+      if (n <= 4) return gridCenter(i, 2, 2, 1.15, 0.85, POT_POS.x, y, POT_POS.z, 0.012);
+      if (n <= 8) return gridCenter(i, 4, 2, 0.62, 0.8, POT_POS.x, y, POT_POS.z, 0.012);
+      return gridCenter(i, 4, 4, 0.6, 0.44, POT_POS.x, y, POT_POS.z, 0.01);
+    }
+    if (n <= 4) return gridCenter(i, 2, 2, 0.92, 0.88, POT_POS.x, y, POT_POS.z, 0.012);
+    if (n <= 8) return gridCenter(i, 4, 2, 0.52, 0.74, POT_POS.x, y, POT_POS.z, 0.012);
+    return gridCenter(i, 4, 4, 0.5, 0.5, POT_POS.x, y, POT_POS.z, 0.01);
   }
   /* Cooking-bowl visual centres (bowl r=0.98 at z=2.04, x1.18 at 16). */
   function cookBowlCenterFor(i, n) {
@@ -3645,8 +3990,7 @@
   /* v4.0 UI state: pause that actually freezes gameplay, best stars,
      haptics + touch sensitivity, all persisted. */
   var paused = false, levelStartAt = 0, lastComplete = null, uiGuardUntil = 0;
-  var bestStars = [];
-  try { bestStars = JSON.parse(localStorage.getItem('cvk-stars-v1') || '[]') || []; } catch (e) {}
+  /* bestStars + unlockedLevel loaded/migrated with LEVELS (Phase 10) */
   var hapticsOn = true, touchSensitivity = 1;
   try { var _ui = JSON.parse(localStorage.getItem('cvk-ui-v1') || '{}');
     if (typeof _ui.haptics === 'boolean') hapticsOn = _ui.haptics;
@@ -3732,7 +4076,8 @@
   }
   function buildChecklist() {
     var el = $('checklist'); if (!el) return;
-    var html = '<div id="checklist-title">' + levelDef().name + '</div>';
+    var html = '<div id="checklist-title">' + levelDef().name + '</div>' +
+      '<div id="checklist-method">' + methodLabel(levelDef()) + '</div>';
     levelDef().items.forEach(function (id, i) {
       var d = INGREDIENTS[id];
       html += '<div class="checklist-row" id="check-row-' + i + '">' +
@@ -3812,6 +4157,8 @@
     $('collect-counter').classList.add('hidden');
     $('progress').classList.add('hidden');
     $('btn-cut').classList.add('hidden');
+    var _ch2 = $('cook-hud'); if (_ch2) _ch2.classList.add('hidden');
+    setCookActionBtn(null);
     setOpenFridgeBtn(false);
     var subEl = $('subtitle'); if (subEl) subEl.classList.add('hidden');
     applyPerfLite();
@@ -3824,7 +4171,7 @@
       if (lv.bonus && i === MAIN_LEVEL_COUNT) {
         var sec = document.createElement('div');
         sec.className = 'level-section';
-        sec.textContent = 'NEW INGREDIENTS — BONUS';
+        sec.textContent = 'BONUS — ALWAYS UNLOCKED';
         wrap.appendChild(sec);
       }
       var locked = !lv.bonus && i > unlockedLevel;
@@ -3839,11 +4186,11 @@
       card.innerHTML =
         '<span class="lc-face" style="background:radial-gradient(circle at 35% 30%,' +
           'rgba(255,255,255,.45),transparent 55%),' + first.skin + '"><i></i></span>' +
-        '<span class="lc-main"><span class="lc-kicker">' + (lv.bonus ? 'BONUS · NEW' : 'LEVEL ' + (i + 1)) + '</span>' +
+        '<span class="lc-main"><span class="lc-kicker">' + (lv.bonus ? 'BONUS' : 'LEVEL ' + (i + 1)) + '</span>' +
         '<b>' + lv.name + '</b><small>' +
         lv.items.map(function (id) { return INGREDIENTS[id].name; }).join(' · ') +
         ' · ' + (lv.items.length * 4) + ' pieces</small>' +
-        '<span class="lc-method">' + (lv.method || 'Boiling') + '</span></span>' +
+        '<span class="lc-method">' + methodLabel(lv) + '</span></span>' +
         '<span class="lc-side"><span class="lc-stars">' + starHtml + '</span>' +
         (locked ? '<svg class="ic lc-lock"><use href="#i-lock"/></svg>'
                 : '<span class="lc-play">PLAY</span>') + '</span>';
@@ -4038,14 +4385,264 @@
       spawnPuddle(POT_CENTER.x - 0.5 + j * 0.34, planeWorldZ() + 0.1, curDef().juice,
         { max: 0.8, exact: false });
   }
+  /* ===== PHASE 10 cooking state machine (Sequence D) =====
+     adding pieces -> (pressure/oven: CLOSE action, auto-closes so the
+     player can never be stuck) -> cooking: meter fills with time AND
+     with STIR/TOSS taps or canvas tap-drag, guaranteed to complete ->
+     finishing (steam release / oven ding + tray out) -> complete.
+     L8 runs two stages: frying, then simmering, same pieces. */
+  var cook = { stage: 0, method: 'boiling', phase: 'adding', progress: 0,
+    actions: 0, lidT: 0, autoT: 0, finishT: 0, swapT: 0, stirAmt: 0,
+    stirAngle: 0, tossT: -1, brown: 0, lineStage: 0, whistleT: 0,
+    sizzleT: 0, camOff: new THREE.Vector3(), camOffTarget: new THREE.Vector3(),
+    lookOff: new THREE.Vector3(), lookOffTarget: new THREE.Vector3() };
+  var COOK_CAM = {
+    boiling:  { pos: [0, 0, 0],        look: [0, 0, 0] },
+    frying:   { pos: [0, -0.35, 0.25], look: [0, 0.05, 0] },
+    pan:      { pos: [0, -0.3, 0.2],   look: [0, 0.05, 0] },
+    pressure: { pos: [0, 0.25, 0.35],  look: [0, 0.25, 0] },
+    simmering:{ pos: [0, -0.15, 0.15], look: [0, 0.08, 0] },
+    oven:     { pos: [0, -1.15, 0.85], look: [0, 0.35, -0.25] }
+  };
+  function cookSurfaceY() {
+    return cook.method === 'frying' ? 0.46 : cook.method === 'pan' ? 0.49
+      : cook.method === 'oven' ? 0.44 : cook.method === 'pressure' ? 0.82
+      : cook.method === 'simmering' ? 0.68 : WATER_Y;
+  }
+  function cookPieceY() {
+    return cook.method === 'oven' ? 0.56 : cook.method === 'frying' ? 0.62
+      : cook.method === 'pan' ? 0.64 : cook.method === 'pressure' ? 0.86
+      : cook.method === 'simmering' ? 0.8 : WATER_Y + 0.15;
+  }
+  function updateCookHud() {
+    var hud = $('cook-hud'); if (!hud) return;
+    var inD = sceneMode === 'cook' && state !== 'complete';
+    hud.classList.toggle('hidden', !inD);
+    if (!inD) { setCookActionBtn(null); return; }
+    var stages = levelDef().methods.length;
+    $('cook-method').textContent = METHODS[cook.method].label +
+      (stages > 1 ? ' ' + (cook.stage + 1) + '/' + stages : '');
+    var pct = Math.round(clamp(cook.progress, 0, 1) * 100);
+    $('cook-meter-fill').style.width = pct + '%';
+    $('cook-meter-pct').textContent =
+      cook.phase === 'adding' ? actualCount('pot') + '/' + totalPieces() + ' in'
+      : pct + '%';
+    if (cook.phase === 'action' || cook.phase === 'cooking')
+      setCookActionBtn(cook.phase === 'cooking' &&
+        (cook.method === 'pressure' || cook.method === 'oven')
+        ? 'WAIT…' : METHODS[cook.method].verb);
+    else setCookActionBtn(null);
+  }
+  function setCookActionBtn(label) {
+    var b = $('btn-cook-action'); if (!b) return;
+    if (!label) { b.classList.add('hidden'); return; }
+    b.textContent = label;
+    b.classList.remove('hidden');
+    b.disabled = label.indexOf('WAIT') >= 0;
+  }
+  function speakCooking() {
+    var inPot = pieces.filter(function (q) { return q.state === 'pot'; });
+    var pool = inPot.length ? inPot : pieces;
+    if (!pool.length) return false;
+    var q = pool[Math.floor(Math.random() * pool.length)];
+    setVoiceFor(q);
+    return CVKAudio.speak(q.def.id, 'cooking');
+  }
+  function setupCookMethod(stage) {
+    cook.stage = stage;
+    cook.method = levelDef().methods[stage];
+    cook.phase = 'adding'; cook.progress = 0; cook.actions = 0;
+    cook.lidT = 0; cook.finishT = 0; cook.swapT = 0; cook.stirAmt = 0;
+    cook.tossT = -1; cook.lineStage = 0; cook.whistleT = 0.6;
+    Object.keys(methodGroups).forEach(function (k) {
+      methodGroups[k].visible = k === cook.method;
+    });
+    if (stoveHobGroup) stoveHobGroup.visible = cook.method !== 'oven';
+    if (cookUtensil) cookUtensil.visible = false;
+    if (cookRefs.spoonHead) {
+      cookRefs.spoonHead.visible = cook.method !== 'frying';
+      cookRefs.spatHead.visible = cook.method === 'frying';
+    }
+    var cam = COOK_CAM[cook.method] || COOK_CAM.boiling;
+    cook.camOffTarget.set(cam.pos[0], cam.pos[1], cam.pos[2]);
+    cook.lookOffTarget.set(cam.look[0], cam.look[1], cam.look[2]);
+    // sauce / liquid tinted by the dish's own juices
+    var tint = WATER_JUICY.clone();
+    if (cookRefs.sauce) cookRefs.sauce.material.color
+      .copy(col(0x6e1f0e)).lerp(tint, 0.22);
+    if (cookRefs.simLiquid) cookRefs.simLiquid.material.color
+      .copy(col(0x7a3c16)).lerp(tint, 0.25);
+    if (cookRefs.presLiquid) cookRefs.presLiquid.material.color
+      .copy(col(0x5c1f2a)).lerp(tint, 0.3);
+    applyCookTransforms(0);
+    updateCookHud();
+  }
+  function applyCookTransforms(dt) {
+    // pressure lid: leaning open at left -> locked on top (arc)
+    if (cookRefs.presLid && methodGroups.pressure.visible) {
+      var t = smooth(cook.lidT);
+      cookRefs.presLid.position.set(lerp(-1.95, 0, t),
+        lerp(0.1, 0, t) + Math.sin(t * Math.PI) * 0.55, lerp(1.15, 0, t));
+      cookRefs.presLid.rotation.set(0, lerp(0.4, 0, t), lerp(1.12, 0, t));
+      if (cookRefs.presPin)
+        cookRefs.presPin.position.y = 1.3 + cook.progress * 0.07;
+      if (cookRefs.whistleCap)
+        cookRefs.whistleCap.rotation.y += dt * cook.progress * 9;
+    }
+    // oven door swings open on its side hinge; tray slides out at end
+    if (cookRefs.ovenDoor && methodGroups.oven.visible) {
+      cookRefs.ovenDoor.rotation.y = lerp(1.62, 0, smooth(cook.lidT));
+      var slide = cook.phase === 'finishing' || state === 'complete'
+        ? smooth(clamp(cook.finishT / 1.1, 0, 1)) : 0;
+      if (cookRefs.ovenTray)
+        cookRefs.ovenTray.position.z = slide * 0.85;
+      if (cookRefs.ovenLight)
+        cookRefs.ovenLight.intensity = 2.5 + cook.progress * 4.5 +
+          Math.sin(elapsed * 7) * 1.2;
+      if (cookRefs.ovenBack)
+        cookRefs.ovenBack.material.emissiveIntensity =
+          0.45 + cook.progress * 0.75;
+      if (cookRefs.doorWin)
+        cookRefs.doorWin.material.emissiveIntensity =
+          0.35 + cook.progress * 0.8;
+      (cookRefs.coils || []).forEach(function (c, i) {
+        c.material.opacity = 0.55 + 0.4 * Math.abs(
+          Math.sin(elapsed * 2.2 + i * 1.1)) * (0.4 + cook.progress);
+      });
+      (cookRefs.shimmer || []).forEach(function (sh, i) {
+        sh.material.opacity = (0.025 + cook.progress * 0.06) *
+          (0.6 + 0.4 * Math.sin(elapsed * 5 + i * 2.1));
+        sh.position.x = Math.sin(elapsed * 3.1 + i * 2.4) * 0.09;
+        sh.rotation.z = Math.sin(elapsed * 4.3 + i) * 0.06;
+      });
+      if (cookRefs.ovenDialMark)
+        cookRefs.ovenDialMark.rotation.z = -cook.progress * 2.4;
+    }
+    // utensil orbits the vessel while stirring / tossing
+    if (cookUtensil) {
+      var showU = sceneMode === 'cook' &&
+        (cook.phase === 'cooking' || cook.phase === 'action') &&
+        cook.method !== 'pressure' && cook.method !== 'oven';
+      cookUtensil.visible = !!showU;
+      if (showU) {
+        cook.stirAngle += dt * (1.6 + cook.stirAmt * 5.5);
+        var r = 0.52;
+        cookUtensil.position.set(POT_POS.x + Math.cos(cook.stirAngle) * r,
+          cookSurfaceY() + 0.16 + Math.sin(elapsed * 3) * 0.03,
+          POT_POS.z + Math.sin(cook.stirAngle) * r);
+        cookUtensil.rotation.y = -cook.stirAngle;
+        cookUtensil.rotation.z = Math.sin(elapsed * 2.4) * 0.08;
+      }
+    }
+  }
+  function beginCookPhase() {
+    var m = cook.method;
+    cook.progress = 0; cook.lineStage = 0;
+    if (m === 'pressure' || m === 'oven') {
+      cook.phase = 'action'; cook.autoT = 6; // auto-close: never stuck
+      setInstruction(m === 'pressure'
+        ? 'All in! Tap CLOSE LID! ' : 'All on the tray! Tap CLOSE DOOR! ');
+    } else {
+      cook.phase = 'cooking';
+      setInstruction(METHODS[m].cookText + ' ');
+    }
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(m, true);
+    else CVKAudio.boilingLoop(true);
+    speakCooking();
+    cryTimer = Math.max(cryTimer, 2.2);
+    updateCookHud();
+  }
+  function cookAction() {
+    if (state !== 'transfer') return false;
+    if (cook.phase === 'action') {
+      cook.phase = 'closing'; cook.autoT = 0;
+      if (CVKAudio.clank) CVKAudio.clank();
+      setInstruction(cook.method === 'pressure'
+        ? 'Lid locked! Pressure building… ' : 'Door closed! Baking… ');
+      buzz(30); addShake(0.18, 'cook-close');
+      speakCooking();
+      updateCookHud();
+      return true;
+    }
+    if (cook.phase !== 'cooking') return false;
+    cook.actions++;
+    cook.progress = clamp(cook.progress + 0.13, 0, 1);
+    cook.stirAmt = 1;
+    if (cook.method === 'frying') cook.tossT = 0;
+    pieces.forEach(function (q) {
+      if (q.state === 'pot') q.reactT = Math.max(q.reactT, 0.85);
+    });
+    if (CVKAudio.stir) CVKAudio.stir(cook.method);
+    if (cook.method === 'frying' || cook.method === 'pan') {
+      if (CVKAudio.sizzle) CVKAudio.sizzle();
+      for (var i = 0; i < qCount(10); i++) {
+        var a = Math.random() * Math.PI * 2, rr = Math.random() * 0.95;
+        spawnDrop(POT_POS.x + Math.cos(a) * rr, cookSurfaceY() + 0.08,
+          POT_POS.z + Math.sin(a) * rr, (Math.random() - 0.5) * 0.7,
+          0.9 + Math.random() * 0.9, (Math.random() - 0.5) * 0.7,
+          0.22 + Math.random() * 0.25, 0xffc37a, false, cookSurfaceY());
+      }
+    }
+    if (cook.actions % 3 === 0) speakCooking();
+    buzz(14);
+    updateCookHud();
+    return true;
+  }
+  function finishCookStage() {
+    if (cook.stage < levelDef().methods.length - 1) {
+      cook.phase = 'stageSwap'; cook.swapT = 0;
+      setInstruction('Now simmer them gently… ');
+      if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, false);
+      speakCooking(); updateCookHud();
+      return;
+    }
+    cook.phase = 'finishing'; cook.finishT = 0;
+    if (cook.method === 'pressure') {
+      setInstruction('Steam released! Opening… ');
+      if (CVKAudio.whistle) CVKAudio.whistle(true);
+      for (var i = 0; i < 16; i++)
+        spawnSteamAt(POT_POS.x + 0.42, 1.62, POT_POS.z + 0.18, 1.6);
+      addShake(0.3, 'pressure-release');
+    } else if (cook.method === 'oven') {
+      setInstruction('Ding! Tray coming out… ');
+      if (CVKAudio.ding) CVKAudio.ding();
+    } else {
+      setInstruction(levelDef().name + ' is ready… ');
+    }
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, false);
+    speakCooking(); updateCookHud();
+  }
+  function applyBrowning() {
+    var brownable = cook.method === 'frying' || cook.method === 'pan' ||
+      cook.method === 'oven';
+    cook.brown = brownable ? cook.progress : cook.brown;
+    levelDef().items.forEach(function (id) {
+      var mats = INGREDIENTS[id]._mats; if (!mats) return;
+      var b = clamp(cook.brown, 0, 1);
+      mats.skin.color.setRGB(1 - b * 0.34, 1 - b * 0.46, 1 - b * 0.52);
+      mats.flesh.color.setRGB(1 - b * 0.2, 1 - b * 0.32, 1 - b * 0.42);
+    });
+  }
+  function resetBrowning() {
+    cook.brown = 0;
+    Object.keys(INGREDIENTS).forEach(function (id) {
+      var mats = INGREDIENTS[id]._mats; if (!mats) return;
+      mats.skin.color.setRGB(1, 1, 1);
+      mats.flesh.color.setRGB(1, 1, 1);
+    });
+  }
+
   /* Smooth fade+camera transition to the SEPARATE cooking scene. */
   function beginTransition() {
     state = 'transition'; transitionT = 0; transitionSwapped = false;
     setSequence('D');
     knifeHeld = false;
     updateCollectCounter(false);
-    setInstruction('To the pot… ');
-    CVKAudio.bubbleStart(); CVKAudio.boilingLoop(true); CVKAudio.steamHiss();
+    setupCookMethod(0);
+    setInstruction('To the ' + METHODS[cook.method].vessel + '… ');
+    CVKAudio.bubbleStart(); CVKAudio.steamHiss();
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, true);
+    else CVKAudio.boilingLoop(true);
   }
   function traySlotFor(i, n, piece) {
     var center = cookBowlCenterFor(i, n);
@@ -4073,7 +4670,7 @@
     // board juice puddles PERSIST (registry): counter stains into D,
     // fading naturally; only a level reset clears them.
     GameState.activePuddles().forEach(function (pd) {
-      pd.life = Math.max(pd.life, 12); });
+      pd.active = false; pd.mesh.visible = false; }); // no board stains in D
     var n = totalPieces();
     trayOrder().forEach(function (p, i) {
       // SAME objects arc held-bowl -> cooking-bowl slots during the
@@ -4089,6 +4686,7 @@
       p.vel.set(0, 0, 0);
     });
     boiling = 0.6;
+    setupCookMethod(0);
   }
   function nextTrayPiece() {
     var order = trayOrder();
@@ -4134,7 +4732,7 @@
     piece.reactT = 1;
     buzz(22); addShake(0.34, 'cooking-splash');
     GameState.syncCounts();
-    // water tint blended from the ACTUAL entities now in the pot
+    // liquid tint blended from the ACTUAL entities now in the vessel
     WATER_JUICY.setRGB(0, 0, 0);
     var inPotNow = pieces.filter(function (q) { return q.state === 'pot'; });
     inPotNow.forEach(function (q) {
@@ -4144,50 +4742,69 @@
       WATER_JUICY.b += c.b / inPotNow.length;
     });
     waterTint = clamp(inPotNow.length * 1.08 / totalPieces(), 0, 1);
-    spawnSplash(piece.group.position.x, WATER_Y + 0.04, piece.group.position.z, 26);
-    spawnRing(piece.group.position.x, piece.group.position.z, true);
-    spawnRing(piece.group.position.x, piece.group.position.z, false);
-    spawnJuiceAt(piece.group.position.x, WATER_Y + 0.12, piece.group.position.z,
-      16, 0.65, piece.def.juice, 'cooking');
-    spawnJuiceFoam(piece.group.position.x, piece.group.position.z, piece.def.juice, 9);
-    for (var i = 0; i < 9; i++) spawnBubble(true);
-    for (var j = 0; j < 10; j++) spawnSteam();
-    CVKAudio.splash(potCount);
+    var sy = cookSurfaceY(), px = piece.group.position.x,
+        pz = piece.group.position.z;
+    if (cook.method === 'boiling' || cook.method === 'simmering' ||
+        cook.method === 'pressure') {
+      spawnSplash(px, sy + 0.04, pz, 26);
+      spawnRing(px, pz, true); spawnRing(px, pz, false);
+      spawnJuiceFoam(px, pz, piece.def.juice, 9);
+      for (var i = 0; i < 9; i++) spawnBubble(true);
+      CVKAudio.splash(potCount);
+    } else if (cook.method === 'frying' || cook.method === 'pan') {
+      // hot oil / sauce: sizzle burst, no water splash
+      for (var k = 0; k < qCount(22); k++) {
+        var a = Math.random() * Math.PI * 2;
+        spawnDrop(px, sy + 0.1, pz, Math.cos(a) * (0.3 + Math.random() * 0.6),
+          1.0 + Math.random() * 1.1, Math.sin(a) * (0.3 + Math.random() * 0.6),
+          0.24 + Math.random() * 0.3, 0xffc37a, false, sy);
+      }
+      spawnJuiceFoam(px, pz, piece.def.juice, 5);
+      if (CVKAudio.sizzle) CVKAudio.sizzle(); else CVKAudio.splash(potCount);
+    } else { // oven tray: soft thud + heat shimmer puff
+      if (CVKAudio.clank) CVKAudio.clank(); else CVKAudio.splash(potCount);
+    }
+    spawnJuiceAt(px, sy + 0.12, pz, 16, 0.65, piece.def.juice, 'cooking');
+    for (var j = 0; j < 8; j++) spawnSteam();
     CVKAudio.cookingYelp(piece.personality.whimperPitch);
-    CVKAudio.steamHiss(); CVKAudio.boilingLoop(true);
+    CVKAudio.steamHiss();
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, true);
     cryTimer = Math.max(cryTimer, 1.8);
     updateCollectCounter(true);
     var inPot = actualCount('pot');
-    if (inPot >= totalPieces()) {
-      boilTimer = 3.8;
-      setInstruction("Boiling! They're complaining… ");
-    } else {
-      setInstruction('Tap the glowing piece! ' + inPot + '/' + totalPieces() + ' ');
+    if (inPot >= totalPieces()) beginCookPhase();
+    else {
+      setInstruction(METHODS[cook.method].addText + ' ' +
+        inPot + '/' + totalPieces() + ' ');
+      updateCookHud();
     }
   }
   function completeLevel() {
     state = 'complete';
     buzz([40, 60, 40, 60, 90]);
-    if (!levelDef().bonus && levelIndex >= unlockedLevel &&
-        levelIndex < MAIN_LEVEL_COUNT - 1)
-      unlockedLevel = levelIndex + 1; saveUnlocks();
+    if (!levelDef().bonus)
+      unlockedLevel = Math.max(unlockedLevel,
+        Math.min(levelIndex + 1, MAIN_LEVEL_COUNT - 1));
+    saveProgress();
     setInstruction(levelDef().name + ' is ready… ');
     pieces.forEach(function(q){ q.location = 'done'; setEmotion(q, 'sad'); });
     GameState.syncCounts();
     burstConfetti();
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, false);
     CVKAudio.boilingLoop(false); CVKAudio.fanfare();
+    setCookActionBtn(null);
+    var chud = $('cook-hud'); if (chud) chud.classList.add('hidden');
     var secs = Math.max(1, Math.round(elapsed - levelStartAt));
     var par = 55 + totalPieces() * 9;
     var stars = secs <= par ? 3 : secs <= par * 1.7 ? 2 : 1;
     lastComplete = { level: levelIndex, seconds: secs, stars: stars,
-      pieces: totalPieces() };
+      pieces: totalPieces(), method: cook.method,
+      methods: levelDef().methods.slice() };
     if (stars > (bestStars[levelIndex] || 0)) {
-      bestStars[levelIndex] = stars;
-      try { localStorage.setItem('cvk-stars-v1', JSON.stringify(bestStars)); } catch (e) {}
+      bestStars[levelIndex] = stars; saveProgress();
     }
     $('complete-title').textContent = levelDef().name + ' Complete!';
-    $('complete-text').textContent =
-      'Boiling together, sad and tired. No smiles. Not one.';
+    $('complete-text').textContent = METHODS[cook.method].doneText;
     var cs = $('complete-stars'), starHtml2 = '';
     for (var si3 = 0; si3 < 3; si3++)
       starHtml2 += '<svg class="ic' + (si3 < stars ? ' on' : '') +
@@ -4195,10 +4812,11 @@
     if (cs) cs.innerHTML = starHtml2;
     var cst = $('complete-stats');
     if (cst) cst.innerHTML = '<span>' + levelDef().name + '</span><span>' +
+      methodLabel(levelDef()) + '</span><span>' +
       totalPieces() + ' pieces</span><span>' +
       Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2) + '</span>';
     $('btn-next').classList.toggle('hidden',
-      levelIndex === MAIN_LEVEL_COUNT - 1 || levelIndex >= LEVELS.length - 1);
+      !!levelDef().bonus || levelIndex >= MAIN_LEVEL_COUNT - 1);
     setTimeout(function () {
       if (state !== 'complete') return;
       $('banner-complete').classList.remove('hidden');
@@ -4215,6 +4833,18 @@
     levelDef().items.forEach(function(id){ var c=new THREE.Color(INGREDIENTS[id].juice);
       WATER_JUICY.r+=c.r/levelDef().items.length; WATER_JUICY.g+=c.g/levelDef().items.length; WATER_JUICY.b+=c.b/levelDef().items.length; });
     cryTimer = 0; knifeHeld = false; chopT = -1; potCount = 0;
+    cook.stage = 0; cook.method = levelDef().methods[0];
+    cook.phase = 'adding'; cook.progress = 0; cook.actions = 0;
+    cook.lidT = 0; cook.finishT = 0; cook.stirAmt = 0; cook.tossT = -1;
+    resetBrowning();
+    Object.keys(methodGroups).forEach(function (k) {
+      methodGroups[k].visible = k === cook.method;
+    });
+    if (stoveHobGroup) stoveHobGroup.visible = cook.method !== 'oven';
+    if (cookUtensil) cookUtensil.visible = false;
+    var _ch = $('cook-hud'); if (_ch) _ch.classList.add('hidden');
+    setCookActionBtn(null);
+    if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, false);
     boiling = 0; boilTimer = 0; waterTint = 0; setDownT = -1;
     sceneMode = 'fridge'; camBlend = 0; camFridge = 1; camCollect = 0;
     camPush = 0; camParX = 0; camParY = 0; shakeTrauma = 0; shakeAmpNow = 0;
@@ -5444,6 +6074,9 @@
       // pointerdown; downInfo.swiped stays false and state leaves
       // 'idle' immediately, so this tap cannot also trigger a cut.
       pickupKnife();
+    } else if (state === 'transfer' &&
+        (cook.phase === 'cooking' || cook.phase === 'action')) {
+      cookAction(); // tap anywhere on the vessel stirs/tosses/closes
     } else if (state === 'transfer') {
       var piece = raycastPiece();
       if (!piece || piece.state !== 'tray') {
@@ -5514,6 +6147,11 @@
       dragTarget.x = clamp(dragTarget.x, -1.35, 1.35);
       dragTarget.z = clamp(dragTarget.z, -1.5, 2.35);
       dragTarget.y = 1.05; // lifted above tray/pot while dragging
+    }
+    if (downInfo && state === 'transfer' && cook.phase === 'cooking' &&
+        Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 70) {
+      downInfo.x = e.clientX; downInfo.y = e.clientY; // drag-stir, repeatable
+      cookAction();
     }
     if (downInfo && !downInfo.swiped && state === 'aim') {
       var dx = e.clientX - downInfo.x, dy = e.clientY - downInfo.y;
@@ -5595,6 +6233,10 @@
   document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 
   $('btn-start').addEventListener('click', function () { startGame(levelIndex); });
+  var cookActionBtn = $('btn-cook-action');
+  if (cookActionBtn) cookActionBtn.addEventListener('click', function () {
+    CVKAudio.unlock(); cookAction();
+  });
   var openFridgeBtn = $('btn-open-fridge');
   if (openFridgeBtn) openFridgeBtn.addEventListener('click', function () {
     CVKAudio.unlock(); openFridge();
@@ -5609,7 +6251,7 @@
     } catch (e) {}
   }, 700);
   $('btn-next').addEventListener('click', function () {
-    CVKAudio.click(); startGame(Math.min(levelIndex + 1, LEVELS.length - 1)); });
+    CVKAudio.click(); startGame(Math.min(levelIndex + 1, MAIN_LEVEL_COUNT - 1)); });
   $('btn-levels').addEventListener('click', function () { CVKAudio.click(); showLevels();
     renderLevelCards(); $('overlay-levels').classList.remove('hidden'); });
   function closeMenu() { setPaused(false); }
@@ -6004,7 +6646,8 @@
         });
         state = 'transfer'; addShake(0.26, 'cooking-entry');
         if (fade) fade.style.opacity = '0';
-        setInstruction('Tap the glowing piece! ');
+        setInstruction(METHODS[cook.method].addText + ' ');
+        updateCookHud();
       }
     } else if (state === 'transfer' || state === 'complete') {
       // potAdd hand: visible ONLY while dragging a piece to the pot,
@@ -6271,10 +6914,25 @@
       } else if (p.state === 'pot') {
         if (p.reactT > 0) p.reactT = Math.max(0, p.reactT - dt * 0.8);
         var react = Math.sin(p.reactT * Math.PI) * 0.04;
+        var mJump = 0, mSway = 1;
+        if (cook.method === 'frying') // sizzle jumps + toss arc
+          mJump = Math.abs(Math.sin(elapsed * 11 + p.seed * 7)) * 0.045 +
+            (cook.tossT >= 0 ? Math.sin(cook.tossT * Math.PI) * 0.34 : 0);
+        else if (cook.method === 'pan')
+          mJump = Math.abs(Math.sin(elapsed * 7 + p.seed * 5)) * 0.025;
+        else if (cook.method === 'pressure')
+          mJump = Math.sin(elapsed * 29 + p.seed * 9) * 0.012 * cook.progress;
+        else if (cook.method === 'oven') { mSway = 0.45; }
+        else if (cook.method === 'simmering') { mSway = 0.6; }
+        var swirl = cook.stirAmt * 0.07;
         p.group.position.y = p.potTarget.y
-          + Math.sin(elapsed * p.def.rig.cookBobFreq * p.def.bob + p.bobPhase) * p.def.rig.cookBobAmp + react;
-        p.group.position.x = p.potTarget.x + Math.sin(elapsed * 1.6 + p.bobPhase) * 0.016;
-        p.group.position.z = p.potTarget.z + Math.cos(elapsed * 1.9 + p.bobPhase) * 0.016;
+          + Math.sin(elapsed * p.def.rig.cookBobFreq * p.def.bob + p.bobPhase) * p.def.rig.cookBobAmp * mSway + react + mJump;
+        p.group.position.x = p.potTarget.x + Math.sin(elapsed * 1.6 + p.bobPhase) * 0.016 * mSway
+          + Math.cos(elapsed * 3.2 + p.bobPhase) * swirl;
+        p.group.position.z = p.potTarget.z + Math.cos(elapsed * 1.9 + p.bobPhase) * 0.016 * mSway
+          + Math.sin(elapsed * 3.2 + p.bobPhase) * swirl;
+        if (cook.method === 'oven' && cook.phase === 'finishing')
+          p.group.position.z += smooth(clamp(cook.finishT / 1.1, 0, 1)) * 0.85;
         p.group.rotation.x = BASE_TILT + Math.sin(elapsed * p.def.rig.cookBobFreq * 0.72 + p.bobPhase) * p.def.rig.cookSway;
         p.group.rotation.z = Math.sin(elapsed * p.def.rig.cookBobFreq * 0.8 + p.bobPhase) * p.def.rig.cookSway * 1.15
           + Math.sin(p.reactT * 14) * 0.09 * p.reactT;
@@ -6341,33 +6999,140 @@
   function updatePot(dt) {
     if (sceneMode !== 'cook' && boiling < 0.01 && state !== 'transfer')
       return; // water vertex loop must not run during the fridge
+    var allIn = actualCount('pot') >= totalPieces();
+    var intensity = { boiling: 1.9, frying: 1.5, pan: 1.15, pressure: 1.7,
+      simmering: 0.75, oven: 0.35 }[cook.method] || 1;
     var boilTarget = sceneMode === 'cook'
-      ? (actualCount('pot') >= totalPieces() ? 1.9 : potCount > 0 ? 1.55 : 0.95) : 0;
+      ? (allIn ? intensity : potCount > 0 ? intensity * 0.8 : intensity * 0.5)
+      : 0;
     boiling = damp(boiling, boilTarget, 1.3, dt);
-    var pos = waterMesh.geometry.attributes.position;
-    for (var i = 0; i < pos.count; i++) {
-      var x = waterBase[i * 3], y = waterBase[i * 3 + 1];
-      var edge = clamp(1 - Math.hypot(x, y) / 1.24, 0, 1);
-      pos.setZ(i, (Math.sin(x * 11 + elapsed * 7.5) + Math.cos(y * 9 + elapsed * 6.2)
-        + Math.sin((x + y) * 7 - elapsed * 9)) * 0.012 * boiling * edge);
+    if (methodGroups.boiling && methodGroups.boiling.visible) {
+      var pos = waterMesh.geometry.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        var x = waterBase[i * 3], y = waterBase[i * 3 + 1];
+        var edge = clamp(1 - Math.hypot(x, y) / 1.24, 0, 1);
+        pos.setZ(i, (Math.sin(x * 11 + elapsed * 7.5) +
+          Math.cos(y * 9 + elapsed * 6.2) +
+          Math.sin((x + y) * 7 - elapsed * 9)) * 0.012 * boiling * edge);
+      }
+      pos.needsUpdate = true;
+      waterMesh.material.color.copy(WATER_CLEAR)
+        .lerp(WATER_JUICY, waterTint * 0.78);
+      waterMesh.material.emissiveIntensity = 0.4 + boiling * 0.18;
+      if (potGlow) potGlow.material.opacity = (0.35 + boiling * 0.3) *
+        (0.85 + 0.15 * Math.sin(elapsed * 11));
     }
-    pos.needsUpdate = true;
-    waterMesh.material.color.copy(WATER_CLEAR).lerp(WATER_JUICY, waterTint * 0.78);
-    waterMesh.material.emissiveIntensity = 0.4 + boiling * 0.18;
-    if (potGlow) potGlow.material.opacity = (0.35 + boiling * 0.3)
-      * (0.85 + 0.15 * Math.sin(elapsed * 11));
-    updateBubbles(dt, boiling);
-    updateSteam(dt, boiling);
+    // per-method surface activity (pooled; rates scale with intensity)
+    var bubbleRate = cook.method === 'oven' ? 0
+      : cook.method === 'pressure' && cook.lidT > 0.7 ? 0
+      : boiling * (cook.method === 'simmering' ? 0.4
+        : cook.method === 'pan' ? 0.55 : 1);
+    updateBubbles(dt, bubbleRate);
+    var steamRate = cook.method === 'pressure' && cook.lidT > 0.7 ? 0
+      : boiling * (cook.method === 'oven' ? 0.5 : 1);
+    updateSteam(dt, steamRate);
     foamTimer -= dt * Math.max(0.2, boiling);
-    if (foamTimer <= 0 && actualCount('pot') > 0) {
+    if (foamTimer <= 0 && actualCount('pot') > 0 && cook.method !== 'oven') {
       foamTimer = 0.55;
       var fp = pieces.filter(function (q) { return q.state === 'pot'; });
       fp = fp[(Math.random() * fp.length) | 0];
-      if (fp) spawnJuiceFoam(fp.group.position.x, fp.group.position.z, fp.def.juice, 2);
+      if (fp) spawnJuiceFoam(fp.group.position.x, fp.group.position.z,
+        fp.def.juice, 2);
     }
-    if (state === 'transfer' && actualCount('pot') >= totalPieces()) {
-      boilTimer -= dt;
-      if (boilTimer <= 0) completeLevel();
+    // sizzle droplets while frying / pan cooking with pieces in
+    if ((cook.method === 'frying' || cook.method === 'pan') &&
+        actualCount('pot') > 0 && sceneMode === 'cook') {
+      cook.sizzleT -= dt;
+      if (cook.sizzleT <= 0) {
+        cook.sizzleT = 0.09 / Math.max(0.35, juiceQuality());
+        var sa2 = Math.random() * Math.PI * 2, sr2 = Math.random() * 1.0;
+        spawnDrop(POT_POS.x + Math.cos(sa2) * sr2, cookSurfaceY() + 0.06,
+          POT_POS.z + Math.sin(sa2) * sr2, (Math.random() - 0.5) * 0.5,
+          0.7 + Math.random() * 0.8, (Math.random() - 0.5) * 0.5,
+          0.18 + Math.random() * 0.2, 0xffc37a, false, cookSurfaceY());
+      }
+    }
+    /* ---- cooking state machine ---- */
+    cook.camOff.x = damp(cook.camOff.x, cook.camOffTarget.x, 2.2, dt);
+    cook.camOff.y = damp(cook.camOff.y, cook.camOffTarget.y, 2.2, dt);
+    cook.camOff.z = damp(cook.camOff.z, cook.camOffTarget.z, 2.2, dt);
+    cook.lookOff.x = damp(cook.lookOff.x, cook.lookOffTarget.x, 2.2, dt);
+    cook.lookOff.y = damp(cook.lookOff.y, cook.lookOffTarget.y, 2.2, dt);
+    cook.lookOff.z = damp(cook.lookOff.z, cook.lookOffTarget.z, 2.2, dt);
+    cook.stirAmt = Math.max(0, cook.stirAmt - dt * 1.4);
+    if (cook.tossT >= 0) {
+      cook.tossT += dt / 0.55;
+      if (cook.tossT >= 1) cook.tossT = -1;
+    }
+    var lidTarget = (cook.phase === 'closing' || cook.phase === 'cooking')
+      && (cook.method === 'pressure' || cook.method === 'oven') ? 1 : 0;
+    cook.lidT = damp(cook.lidT, lidTarget, 2.6, dt);
+    if (Math.abs(cook.lidT - lidTarget) < 0.02) cook.lidT = lidTarget;
+    applyCookTransforms(dt);
+    if (state !== 'transfer') return;
+    if (cook.phase === 'action') {
+      cook.autoT -= dt; // guaranteed: lid/door closes itself
+      if (cook.autoT <= 0) cookAction();
+    } else if (cook.phase === 'closing') {
+      if (cook.lidT >= 0.98) {
+        cook.phase = 'cooking';
+        setInstruction(METHODS[cook.method].cookText + ' ');
+        speakCooking(); updateCookHud();
+      }
+    } else if (cook.phase === 'cooking') {
+      var dur = cook.method === 'pressure' || cook.method === 'oven' ? 9
+        : cook.method === 'simmering' ? 8.5 : 7.5;
+      cook.progress = clamp(cook.progress + dt / dur, 0, 1);
+      applyBrowning();
+      if (cook.method === 'pressure') {
+        // vessel shake + whistle steam bursts from the valve
+        if (methodGroups.pressure)
+          methodGroups.pressure.position.x = POT_POS.x +
+            Math.sin(elapsed * 31) * 0.012 * cook.progress;
+        cook.whistleT -= dt;
+        if (cook.whistleT <= 0) {
+          cook.whistleT = 1.1 + Math.random() * 0.9;
+          if (CVKAudio.whistle) CVKAudio.whistle(false);
+          for (var wi2 = 0; wi2 < 5; wi2++)
+            spawnSteamAt(POT_POS.x + 0.42, 1.62, POT_POS.z + 0.18, 1.5);
+          addShake(0.1, 'pressure-whistle');
+          if (Math.random() < 0.6) speakCooking();
+        }
+      }
+      if (cook.lineStage === 0 && cook.progress > 0.45) {
+        cook.lineStage = 1; speakCooking();
+        cryTimer = Math.max(cryTimer, 1.6);
+      } else if (cook.lineStage === 1 && cook.progress > 0.82) {
+        cook.lineStage = 2; speakCooking();
+      }
+      updateCookHud();
+      if (cook.progress >= 1) finishCookStage();
+    } else if (cook.phase === 'stageSwap') {
+      cook.swapT += dt;
+      if (cook.swapT >= 1.4) {
+        var nextStage = cook.stage + 1;
+        setupCookMethod(nextStage);
+        cook.phase = 'cooking'; cook.progress = 0;
+        // same pieces, re-seated at the new vessel's surface height
+        pieces.forEach(function (q) {
+          if (q.state !== 'pot') return;
+          var c = potCenterFor(q.potSlotIndex, totalPieces());
+          q.potCenter = c.clone();
+          q.potTarget = groupPosForCenter(q, c, q.scaleTarget,
+            new THREE.Euler(BASE_TILT, q.side * 0.12, 0));
+        });
+        setInstruction(METHODS[cook.method].cookText + ' ');
+        if (CVKAudio.cookLoop) CVKAudio.cookLoop(cook.method, true);
+        speakCooking(); updateCookHud();
+      }
+    } else if (cook.phase === 'finishing') {
+      cook.finishT += dt;
+      if (cook.method === 'pressure' && cook.finishT < 1.2 &&
+          Math.random() < 0.5)
+        spawnSteamAt(POT_POS.x + 0.42, 1.62, POT_POS.z + 0.18, 1.4);
+      var need = cook.method === 'pressure' || cook.method === 'oven'
+        ? 1.6 : 0.9;
+      if (cook.finishT >= need) completeLevel();
     }
   }
 
@@ -6473,6 +7238,10 @@
     _camPos.lerp(CAM_RIGS.A.pos, camFridge);
     _camLook.lerpVectors(CAM_RIGS.B.look, CAM_RIGS.D.look, camBlend);
     _camLook.lerp(CAM_RIGS.A.look, camFridge);
+    if (camBlend > 0.01 && typeof cook !== 'undefined' && cook) {
+      _camPos.addScaledVector(cook.camOff, camBlend);
+      _camLook.addScaledVector(cook.lookOff, camBlend);
+    }
     var collectAmt = camCollect * (1 - camFridge) * (1 - camBlend);
     var zoomAmt = camZoom * (1 - camFridge) * (1 - camBlend);
     var pushAmt = camPush * camFridge;
@@ -6537,7 +7306,7 @@
      knife/hands/water/glow/clock) sharing a material are merged into
      one mesh per material per scene group; the rest get baked matrices. */
   (function mergeStatic() {
-    var skip = /door|bowl|knife|hand|glow|ring|water|foam|clock|guide|tray|flame|steam|bubble|mist|handle|decor/i;
+    var skip = /door|bowl|knife|hand|glow|ring|water|foam|clock|guide|tray|flame|steam|bubble|mist|handle|decor|method/i;
     function mergeGeos(geos) {
       var pos = [], nor = [], uv = [], idx = [], off = 0;
       for (var i = 0; i < geos.length; i++) {
@@ -6811,7 +7580,21 @@
     get backend() { return window.CVK_POST ? window.CVK_POST.backend : 'none'; },
     get qualityInfo() { return window.CVK_POST ? window.CVK_POST.qualityInfo() : null; },
     setQuality: function(m){ return window.CVK_POST ? window.CVK_POST.setQuality(m) : null; },
-    get levels() { return LEVELS.map(function(l){ return {name:l.name, items:l.items.slice()}; }); },
+    get levels() { return LEVELS.map(function(l){ return {name:l.name,
+      items:l.items.slice(), methods:l.methods.slice(), bonus:!!l.bonus,
+      methodLabel:methodLabel(l)}; }); },
+    get mainLevelCount() { return MAIN_LEVEL_COUNT; },
+    get cookInfo() { return { method:cook.method, stage:cook.stage,
+      phase:cook.phase, progress:+cook.progress.toFixed(3),
+      actions:cook.actions, lidT:+cook.lidT.toFixed(3),
+      brown:+cook.brown.toFixed(3),
+      hudText:($('cook-method')||{}).textContent||'',
+      meterPct:($('cook-meter-pct')||{}).textContent||'',
+      actionLabel:($('btn-cook-action')||{}).textContent||'',
+      actionVisible:!$('btn-cook-action').classList.contains('hidden'),
+      equipmentVisible:Object.keys(methodGroups).filter(function(k){
+        return methodGroups[k].visible; }),
+      drawCalls:renderer.info.render.calls }; },
     get totalPieces() { return totalPieces(); },
     get cutIndex() { return cutIndex; },
     get collectedCount() { return collectedCount; },
@@ -6864,7 +7647,7 @@
     startLevel: function(i){ return startGame(i); },
     showLevels: showLevels,
     setTimeScale: function(n){ timeScale = clamp(n == null ? 1 : n, 0, 10); return timeScale; },
-    unlockAllForTest: function(){ unlockedLevel = MAIN_LEVEL_COUNT - 1; renderLevelCards(); return unlockedLevel; },
+    unlockAllForTest: function(){ unlockedLevel = MAIN_LEVEL_COUNT - 1; saveProgress(); renderLevelCards(); return unlockedLevel; },
     start: startGame, pickup: pickupKnife, cut: function () { return doCut(1); },
     openFridge: openFridge, catchPotato: catchFridgePotato,
     fridgeScreen: function () { return toScreen(new THREE.Vector3(FRIDGE_X, 1.53, 0.6)); },

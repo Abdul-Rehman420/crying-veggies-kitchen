@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2255%22 r=%2240%22 fill=%22%23a9763f%22/><circle cx=%2235%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><circle cx=%2265%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><path d=%22M35 78 Q50 66 65 78%22 stroke=%22%23111%22 stroke-width=%225%22 fill=%22none%22/></svg>">
 <title>Crying Veggies Kitchen — They cry. You cook.</title>
-<meta name="description" content="A dark first-person cooking game. Catch them in the fridge, slice them, catch the escaping pieces, boil the dish.">
+<meta name="description" content="A dark first-person cooking game. Catch them in the fridge, slice them, catch the escaping pieces, cook the dish six ways.">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {"imports":{
@@ -58,6 +58,12 @@
   </div>
 
   <button id="btn-open-fridge" class="hidden">OPEN FRIDGE</button>
+  <div id="cook-hud" class="hidden" aria-label="Cooking method and progress">
+    <div id="cook-method">Boiling</div>
+    <div id="cook-meter"><div id="cook-meter-fill"></div></div>
+    <div id="cook-meter-pct">0%</div>
+  </div>
+  <button id="btn-cook-action" class="hidden">STIR</button>
   <div id="subtitle" class="hidden" aria-live="polite"></div>
 
   <button id="btn-cut" class="hidden"><svg class="ic"><use href="#i-knife"/></svg> CUT!</button>
@@ -79,12 +85,12 @@
         <button id="btn-howto" class="btn-glass"><svg class="ic"><use href="#i-help"/></svg> How to Play</button>
       </div>
       <div class="progress-card">
-        <div class="progress-head"><span>Your kitchen progress</span><span id="menu-progress-num">0 / 5</span></div>
+        <div class="progress-head"><span>Your kitchen progress</span><span id="menu-progress-num">0 / 11</span></div>
         <div class="progress-bar"><div id="menu-progress-fill"></div></div>
         <div class="progress-next" id="menu-progress-next">Next dish: Potato Soup</div>
       </div>
       <div class="menu-foot" id="menu-gfx-label">…</div>
-      <div class="menu-foot menu-version" id="menu-version">v4.3.0-phase9-ingredients</div>
+      <div class="menu-foot menu-version" id="menu-version">v4.4.0-phase10-levels-methods</div>
     </div>
   </div>
 
@@ -93,7 +99,7 @@
       <div class="sheet-head">
         <button id="btn-back-levels" class="icon-btn small" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
         <h2>Levels</h2>
-        <div class="sheet-badge" id="levels-badge">0 / 5</div>
+        <div class="sheet-badge" id="levels-badge">0 / 11</div>
       </div>
       <div id="level-cards" aria-label="Level select"></div>
     </div>
@@ -154,7 +160,7 @@
         <div><b>A · Fridge</b><span>The fridge opens by itself — then tap each frightened ingredient to catch it into the bowl. They will plead. Ignore them.</span></div>
         <div><b>B · Cutting</b><span>Tap the knife, drag to aim the blade, swipe or press CUT. Two cuts, four pieces.</span></div>
         <div><b>C · Collect</b><span>The pieces escape! Tap each one before it slips away — they tire out.</span></div>
-        <div><b>D · Cooking</b><span>Tap the glowing piece to drop it in the pot. Boil the dish. They will complain.</span></div>
+        <div><b>D · Cooking</b><span>Tap the glowing piece into the vessel, then STIR, TOSS, CLOSE LID or CLOSE DOOR — six cooking methods across 11 levels. They will complain.</span></div>
       </div>
       <button id="btn-back-howto" class="btn-ember wide">Got It</button>
     </div>

@@ -8,10 +8,11 @@ you catch them, slice them, chase the escaping pieces and boil the dish.
 
 **Play:** https://abdul-rehman420.github.io/crying-veggies-kitchen/
 
-**Version v4.3.0-phase9-ingredients** — 12 ingredients (new: cucumber,
-apple, beetroot, strawberry, lemon, mushroom), 5 main levels + 6 bonus
-cards, fridge auto-opens, ingredients speak with subtitles, WebGL2 only,
-phone ultra-lite mode (touch starts lite, FPS shown in menu).
+**Version v4.4.0-phase10-levels-methods** — 12 ingredients, 11 main
+levels + 2 bonus cards, 6 cooking methods (boiling, frying, pan,
+pressure cooker, simmering, oven), fridge auto-opens, ingredients
+speak with subtitles, WebGL2 only, phone ultra-lite mode (touch
+starts lite, FPS shown in menu).
 Play on mobile in Chrome via the link above (not a file viewer).
 If you still see an old version, hard-refresh (browser cache).
 
@@ -25,7 +26,8 @@ Every level runs four sequences:
    to slice. Two cuts turn each ingredient into 4 pieces.
 3. **C — Collect:** the pieces escape and run around the board. Tap them to
    catch them in the bowl before they get away.
-4. **D — Cooking:** add the pieces to the boiling pot and finish the dish.
+4. **D — Cooking:** add the pieces to the vessel, then STIR, TOSS,
+   CLOSE LID or CLOSE DOOR depending on the method, and finish the dish.
 
 ## Controls
 
@@ -34,20 +36,26 @@ Every level runs four sequences:
 
 ## Levels
 
-1. Potato Soup — potato (4 pieces)
-2. Tomato Soup — tomato + onion (8 pieces)
-3. Vegetable Soup — potato + carrot + onion + tomato (16 pieces)
-4. Carrot Stew — carrot + potato (8 pieces)
-5. Mixed Vegetable Curry — tomato + onion + bell pepper + eggplant (16 pieces)
+1. Potato Soup (boiling)
+2. Tomato Soup (boiling)
+3. Vegetable Stir-Fry (frying)
+4. Potato Curry (pan)
+5. Carrot Soup (boiling)
+6. Apple Dessert (pan)
+7. Beetroot Stew (pressure cooker)
+8. Mushroom Curry (frying, then simmering)
+9. Stuffed Bell Pepper (oven)
+10. Strawberry Dessert (simmering)
+11. Mixed Vegetable Pressure Curry (pressure cooker)
 
-Bonus cards (one new ingredient each): Cucumber Salad, Apple Dessert,
-Beetroot Stew, Strawberry Dessert, Lemon Soup, Mushroom Curry.
+Bonus cards (always unlocked): Eggplant Curry, Cucumber Salad.
 
 Progress, stars and settings are saved in your browser.
 
 ## About this build
 
-- Version **4.3.0-phase9-ingredients** — 12 ingredients, dark creepy
+- Version **4.4.0-phase10-levels-methods** — 12 ingredients, 11 levels,
+  6 cooking methods, dark creepy
   night kitchen, realistic detailed ingredients and props, dark premium UI.
 - Built with HTML5, CSS and JavaScript + [Three.js](https://threejs.org/)
   (vendored in `vendor/`, MIT — see `vendor/THREE-LICENSE.txt`).

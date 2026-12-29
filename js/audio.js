@@ -1,4 +1,4 @@
-/* Crying Veggies Kitchen v4.3.0 audio: REAL recorded CC0 screams +
+/* Crying Veggies Kitchen v4.4.0 audio: REAL recorded CC0 screams +
    TTS speaking lines (audio/, see audio/LICENSES.md), synthesized
    fallback if a sample is missing. Phase 5 base: SYNTHESIZED with
    WebAudio, no recorded clips/files (labelled honestly). Per-ingredient
@@ -250,7 +250,8 @@
     'escape', 'cookingYelp', 'complain', 'pickup', 'knifeWhoosh', 'chop',
     'boardThunk', 'slice', 'separation', 'bowlClink', 'bowlDrop', 'splash',
     'boiling', 'steam', 'fridge', 'fridgeHum', 'roomTone', 'sliding',
-    'chime', 'click', 'speech', 'sampleScream'];
+    'chime', 'click', 'speech', 'sampleScream', 'sizzle', 'whistle',
+    'ding', 'clank', 'stir', 'cookLoop'];
   var eventDetailArr = [], variantCounters = {};
   var eventLogArr = [];
   function logEvent(cat, variant) {
@@ -820,6 +821,87 @@
     }
   }
 
+  /* ---- Phase 10 cooking-method sounds (all synthesized) ---- */
+  function sizzle() {
+    if (!ensure()) return;
+    logEvent('sizzle');
+    noise({ dur: 0.5, vol: 0.11, filter: 'highpass', f0: 3800, attack: 0.02 });
+    for (var i = 0; i < 5; i++)
+      noise({ dur: 0.06, delay: 0.05 + i * 0.07, vol: 0.05,
+        filter: 'bandpass', f0: 2400 + Math.random() * 1600, f1: 1800 });
+  }
+  function whistle(long) {
+    if (!ensure()) return;
+    logEvent('whistle');
+    var d = long ? 1.1 : 0.55;
+    tone({ type: 'sine', f0: 2350, f1: 2650, dur: d, vol: 0.055 });
+    tone({ type: 'sine', f0: 3520, f1: 3900, dur: d, vol: 0.02 });
+    noise({ dur: d, vol: 0.05, filter: 'highpass', f0: 3000, attack: 0.08 });
+  }
+  function ding() {
+    if (!ensure()) return;
+    logEvent('ding');
+    tone({ type: 'triangle', f0: 1568, dur: 0.9, vol: 0.16 });
+    tone({ type: 'sine', f0: 3136, dur: 0.7, vol: 0.07 });
+    tone({ type: 'triangle', f0: 2093, dur: 0.8, delay: 0.16, vol: 0.1 });
+  }
+  function clank() {
+    if (!ensure()) return;
+    logEvent('clank');
+    noise({ dur: 0.09, vol: 0.16, filter: 'bandpass', f0: 900, f1: 500 });
+    tone({ type: 'triangle', f0: 420, f1: 210, dur: 0.22, vol: 0.14 });
+    tone({ type: 'sine', f0: 1240, f1: 900, dur: 0.16, vol: 0.05 });
+  }
+  function stir(method) {
+    if (!ensure()) return;
+    logEvent('stir');
+    if (method === 'frying') {
+      noise({ dur: 0.22, vol: 0.1, filter: 'bandpass', f0: 1600, f1: 900 });
+      tone({ type: 'triangle', f0: 680, f1: 460, dur: 0.14, vol: 0.06 });
+    } else {
+      noise({ dur: 0.34, vol: 0.07, filter: 'bandpass', f0: 700, f1: 1100,
+        attack: 0.08 });
+      tone({ type: 'sine', f0: 300, f1: 420, dur: 0.2, vol: 0.035 });
+    }
+  }
+  /* One cooking bed at a time, filtered per method: boiling bubbles,
+     frying hiss, pan sauce, pressure hiss, simmer murmur, oven hum. */
+  var cookLoopNodes = null, cookLoopKind = null;
+  var COOK_LOOP = {
+    boiling:  { type: 'bandpass', freq: 620,  q: 0.7, gain: 0.035, mod: 9.3 },
+    frying:   { type: 'highpass', freq: 3200, q: 0.5, gain: 0.028, mod: 23 },
+    pan:      { type: 'bandpass', freq: 1100, q: 0.8, gain: 0.03,  mod: 13 },
+    pressure: { type: 'highpass', freq: 2400, q: 0.6, gain: 0.032, mod: 31 },
+    simmering:{ type: 'bandpass', freq: 480,  q: 0.7, gain: 0.024, mod: 5.1 },
+    oven:     { type: 'lowpass',  freq: 240,  q: 0.5, gain: 0.03,  mod: 2.2 }
+  };
+  function cookLoop(kind, on) {
+    if (!ctx) return;
+    if (on && cookLoopNodes && cookLoopKind === kind) return;
+    if (cookLoopNodes) {
+      try { cookLoopNodes.g.gain.setTargetAtTime(0.0001, now(), 0.12);
+        cookLoopNodes.src.stop(now() + 0.5); } catch (e) {}
+      cookLoopNodes = null; cookLoopKind = null;
+    }
+    if (!on) return;
+    var cfg = COOK_LOOP[kind] || COOK_LOOP.boiling;
+    logEvent('cookLoop');
+    var len = ctx.sampleRate * 2;
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++)
+      d[i] = (Math.random() * 2 - 1) * (0.25 + 0.75 *
+        Math.abs(Math.sin(i / ctx.sampleRate * cfg.mod)));
+    var src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    var f = ctx.createBiquadFilter(); f.type = cfg.type;
+    f.frequency.value = cfg.freq; f.Q.value = cfg.q;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now());
+    g.gain.exponentialRampToValueAtTime(cfg.gain, now() + 0.7);
+    src.connect(f); f.connect(g); g.connect(sfxGain); src.start();
+    cookLoopNodes = { src: src, g: g }; cookLoopKind = kind;
+  }
+
   /* ---- gentle cheerful kitchen music loop (synthesized) ---- */
   var CHORDS = [
     { bass: 131, arp: [262, 330, 392, 523] },
@@ -856,6 +938,9 @@
     gasp: gasp, whimper: whimper, sob: sob, scream: scream, yelp: yelp, complain: complain,
     panicCry: panicCry, mutter: mutter, escapeCry: escapeCry, cookingYelp: cookingYelp,
     sliding: sliding, steamHiss: steamHiss, boilingLoop: boilingLoop,
+    sizzle: sizzle, whistle: whistle, ding: ding, clank: clank,
+    stir: stir, cookLoop: cookLoop,
+    cookLoopKind: function () { return cookLoopKind; },
     roomToneOn: function () { return !!roomToneNodes; },
     boilingOn: function () { return !!boilingLoop.nodes; },
     voiceType: function () { return voiceBusy() ? voice.type : null; },

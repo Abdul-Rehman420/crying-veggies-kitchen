@@ -271,7 +271,7 @@ function qualityInfo() {
     calls: renderer ? renderer.info.render.calls : 0,
     tris: renderer ? renderer.info.render.triangles : 0,
     reflection: TIERS[state.tier].reflection, postError: state.postError,
-    ultra: state.ultra, version: '4.2.2-guaranteed-fridge'
+    ultra: state.ultra, version: '4.4.0-phase10-levels-methods'
   };
 }
 
