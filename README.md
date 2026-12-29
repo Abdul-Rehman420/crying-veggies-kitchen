@@ -8,12 +8,17 @@ you catch them, slice them, chase the escaping pieces and boil the dish.
 
 **Play:** https://abdul-rehman420.github.io/crying-veggies-kitchen/
 
+**Version v4.2.2-guaranteed-fridge** — fridge auto-opens, ingredients
+speak with subtitles, WebGL2 only, phone ultra-lite mode (touch starts lite, FPS shown in menu).
+Play on mobile in Chrome via the link above (not a file viewer).
+If you still see an old version, hard-refresh (browser cache).
+
 ## How to play
 
 Every level runs four sequences:
 
-1. **A — Fridge:** open the fridge and catch the ingredients on the recipe
-   checklist. They dodge your finger.
+1. **A — Fridge:** the fridge opens by itself. Tap each ingredient to
+   catch it into the bowl. They dodge, plead and speak (subtitles on).
 2. **B — Cutting:** drag to aim the knife, then swipe down (or tap **CUT!**)
    to slice. Two cuts turn each ingredient into 4 pieces.
 3. **C — Collect:** the pieces escape and run around the board. Tap them to

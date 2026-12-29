@@ -9,9 +9,7 @@
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {"imports":{
-  "three":"./vendor/three.webgpu.js",
-  "three/webgpu":"./vendor/three.webgpu.js",
-  "three/tsl":"./vendor/three.tsl.js",
+  "three":"./vendor/three.module.js",
   "three/addons/":"./vendor/addons/"
 }}
 </script>
@@ -59,6 +57,9 @@
     <span class="cut-dot" id="dot-1" title="Horizontal cut"><svg class="ic flip"><use href="#i-knife"/></svg></span>
   </div>
 
+  <button id="btn-open-fridge" class="hidden">OPEN FRIDGE</button>
+  <div id="subtitle" class="hidden" aria-live="polite"></div>
+
   <button id="btn-cut" class="hidden"><svg class="ic"><use href="#i-knife"/></svg> CUT!</button>
 
   <div id="overlay-start">
@@ -83,6 +84,7 @@
         <div class="progress-next" id="menu-progress-next">Next dish: Potato Soup</div>
       </div>
       <div class="menu-foot" id="menu-gfx-label">…</div>
+      <div class="menu-foot menu-version" id="menu-version">v4.2.2-guaranteed-fridge</div>
     </div>
   </div>
 
@@ -149,7 +151,7 @@
     <div class="sheet modal">
       <h2 class="modal-title">How to Play</h2>
       <div class="howto-steps">
-        <div><b>A · Fridge</b><span>Tap the fridge, then tap each frightened ingredient to catch it into the bowl.</span></div>
+        <div><b>A · Fridge</b><span>The fridge opens by itself — then tap each frightened ingredient to catch it into the bowl. They will plead. Ignore them.</span></div>
         <div><b>B · Cutting</b><span>Tap the knife, drag to aim the blade, swipe or press CUT. Two cuts, four pieces.</span></div>
         <div><b>C · Collect</b><span>The pieces escape! Tap each one before it slips away — they tire out.</span></div>
         <div><b>D · Cooking</b><span>Tap the glowing piece to drop it in the pot. Boil the dish. They will complain.</span></div>

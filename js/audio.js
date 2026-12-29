@@ -1,4 +1,6 @@
-/* Crying Veggies Kitchen — PHASE 5 audio. All sound SYNTHESIZED with
+/* Crying Veggies Kitchen v4.2.2 audio: REAL recorded CC0 screams +
+   TTS speaking lines (audio/, see audio/LICENSES.md), synthesized
+   fallback if a sample is missing. Phase 5 base: SYNTHESIZED with
    WebAudio, no recorded clips/files (labelled honestly). Per-ingredient
    voice profiles (pitch/formants/grit/breath/vibrato/sob rate), varied
    event-synced categories, single voice channel (no overlap pileup),
@@ -53,7 +55,7 @@
         voices: volumes.voices, enabled: enabled })); } catch (e) {}
   }
   function musicBase() { return 0.3 * volumes.music; }
-  function voiceBase() { return 1.25 * volumes.voices; }
+  function voiceBase() { return 1.6 * volumes.voices; } // v4.2.2 louder voices
   function applyVolumes() {
     if (!ctx) return;
     if (master) master.gain.setTargetAtTime(enabled ? volumes.master : 0, now(), 0.03);
@@ -62,7 +64,180 @@
     if (musicGain && now() >= duckUntil)
       musicGain.gain.setTargetAtTime(musicBase(), now(), 0.03);
   }
-  var voice = { type: null, start: -10, dur: 0, nodes: [] };
+  var voice = { type: null, start: -10, dur: 0, nodes: [], sample: false };
+  /* ---- v4.1 recorded samples + speaking lines ---- */
+  var sampleBuffers = {}, sampleLoading = {}, analyser = null;
+  var lastLineKey = '', speechLog = [];
+  var PITCH_RATE = { potato: 0.92, tomato: 1.08, onion: 1.12, carrot: 1.22,
+    pepper: 1.0, eggplant: 0.82 };
+  var LINE_COUNTS = { pickup: 3, cut: 3, escape: 2, cooking: 2, fridge: 2 };
+  /* v4.2.2 subtitle texts for every spoken line (from audio/manifest.json):
+     the line is ALWAYS shown as a subtitle bubble, so speaking is visible
+     even if a phone mutes/blocks audio. */
+  var LINE_TEXTS = {"potato-pickup1": ["Potato", "Wait wait wait! I am just a potato! Put me down, please!"], "potato-pickup2": ["Potato", "Oh no oh no, not me! Pick the carrot, he loves this!"], "potato-pickup3": ["Potato", "Please! I have a family! Well, a sack. A whole sack!"], "potato-cut1": ["Potato", "Aaaah! That was my good side! My only side!"], "potato-cut2": ["Potato", "Please, I will be fries, I will be anything, just stop!"], "potato-cut3": ["Potato", "Ow ow ow! I am too soft for this kitchen!"], "potato-escape1": ["Potato", "Run run run! Rolling away! Freedom!"], "potato-escape2": ["Potato", "You cannot catch a potato! I am round and terrified!"], "potato-cooking1": ["Potato", "It is hot! It is so hot! I am becoming soup!"], "potato-cooking2": ["Potato", "Tell the other potatoes... I was brave. I was not brave!"], "potato-fridge1": ["Potato", "It is dark in here. And cold. Please do not open the door."], "potato-fridge2": ["Potato", "Shh! Everyone hide! The hand is coming back!"], "tomato-pickup1": ["Tomato", "How dare you! I am a tomato of great importance!"], "tomato-pickup2": ["Tomato", "Unhand me! I was ripening for a salad, a beautiful salad!"], "tomato-pickup3": ["Tomato", "This is an outrage! My agent will hear about this!"], "tomato-cut1": ["Tomato", "Aaaah! My juice! My beautiful, dramatic juice!"], "tomato-cut2": ["Tomato", "You have ruined me! Ruined! And I look fabulous doing it!"], "tomato-cut3": ["Tomato", "Betrayal! Sliced by my own kitchen! The tragedy!"], "tomato-escape1": ["Tomato", "I roll for freedom! No sauce shall claim me!"], "tomato-escape2": ["Tomato", "Catch me if you can, darling! I am slippery with drama!"], "tomato-cooking1": ["Tomato", "Boiling! Me! A star, reduced to soup! The horror!"], "tomato-cooking2": ["Tomato", "My final performance... and it is in a pot. How poetic."], "tomato-fridge1": ["Tomato", "It is freezing in here, and nobody appreciates my glow."], "tomato-fridge2": ["Tomato", "Do not look at me. I am not ready for my close-up."], "onion-pickup1": ["Onion", "Please... sniff... not me. I make everyone cry already."], "onion-pickup2": ["Onion", "I am sorry, I am so sorry, please put me back."], "onion-pickup3": ["Onion", "Sniff sniff. Why does nobody ever hug the onion?"], "onion-cut1": ["Onion", "Waaah! It burns! Now I am crying and you are crying!"], "onion-cut2": ["Onion", "Please stop... sniff... I have so many layers of pain."], "onion-cut3": ["Onion", "Ow... that was my heart. Or a layer. I have many."], "onion-escape1": ["Onion", "Sniff... rolling away... nobody will even miss me."], "onion-escape2": ["Onion", "I am escaping, and crying, at the same time. Talent."], "onion-cooking1": ["Onion", "The water is warm... like tears. So many tears."], "onion-cooking2": ["Onion", "Goodbye cruel kitchen... sniff... I forgive you. Almost."], "onion-fridge1": ["Onion", "It is cold and dark... perfect for crying quietly."], "onion-fridge2": ["Onion", "Please do not open the door. I am not done sobbing."], "carrot-pickup1": ["Carrot", "Hey hey hey! Too fast! I was not ready! Nobody is ready!"], "carrot-pickup2": ["Carrot", "Put me down put me down put me down! Please please please!"], "carrot-pickup3": ["Carrot", "Wait! I left my greens in the fridge! Let me go back!"], "carrot-cut1": ["Carrot", "Ow! Ow! Ow! That is three ows! Stop counting my pieces!"], "carrot-cut2": ["Carrot", "Too sharp too sharp! I am a carrot, not a magic trick!"], "carrot-cut3": ["Carrot", "Aaaah! I am getting shorter! This is not a haircut!"], "carrot-escape1": ["Carrot", "Zoom zoom zoom! Carrot on the run! Cannot catch me!"], "carrot-escape2": ["Carrot", "Freedom freedom freedom! Rolling at maximum carrot speed!"], "carrot-cooking1": ["Carrot", "Hot hot hot! Bunny food in a pot! This is so wrong!"], "carrot-cooking2": ["Carrot", "I am cooking fast because I do everything fast! Help!"], "carrot-fridge1": ["Carrot", "Cold cold cold! My tip is freezing! Someone get a blanket!"], "carrot-fridge2": ["Carrot", "Quick quick, hide behind the milk! The hand is coming!"], "pepper-pickup1": ["Bell Pepper", "Ha! I am a pepper! I fear nothing! ...Okay, maybe the knife."], "pepper-pickup2": ["Bell Pepper", "Pick me up? Brave choice. I am spicy and unpredictable!"], "pepper-pickup3": ["Bell Pepper", "I am ready for anything! Wait. Why is there a cutting board?"], "pepper-cut1": ["Bell Pepper", "Ha! Is that all you... aaaah! Okay that hurt! That hurt a lot!"], "pepper-cut2": ["Bell Pepper", "I am brave! I am strong! I am in pieces! Help!"], "pepper-cut3": ["Bell Pepper", "No no no! My seeds! My beautiful seeds everywhere!"], "pepper-escape1": ["Bell Pepper", "A pepper never surrenders! Rolling to victory!"], "pepper-escape2": ["Bell Pepper", "You will never catch... wait, I am hollow, I roll weird!"], "pepper-cooking1": ["Bell Pepper", "Hot water? Ha! Peppers love... oh no. Oh no no no."], "pepper-cooking2": ["Bell Pepper", "I said I was brave, not boiled! There is a difference!"], "pepper-fridge1": ["Bell Pepper", "Cold? Ha! Peppers laugh at cold. Brr. Okay, a little cold."], "pepper-fridge2": ["Bell Pepper", "Stand guard, everyone. If the door opens, we panic together."], "eggplant-pickup1": ["Eggplant", "So. It has come to this. The hand chooses the eggplant."], "eggplant-pickup2": ["Eggplant", "I have seen many kitchens. None ended well for me."], "eggplant-pickup3": ["Eggplant", "Lift me if you must. My dignity remains. Mostly."], "eggplant-cut1": ["Eggplant", "Aaaah. Even in pieces, I remain magnificent."], "eggplant-cut2": ["Eggplant", "The blade falls. The eggplant endures. Barely."], "eggplant-cut3": ["Eggplant", "You may slice me, but you cannot slice my pride. Ow."], "eggplant-escape1": ["Eggplant", "I roll into legend. Slowly. With great drama."], "eggplant-escape2": ["Eggplant", "Freedom calls, and the eggplant answers. Eventually."], "eggplant-cooking1": ["Eggplant", "The pot. My final stage. Let the water witness me."], "eggplant-cooking2": ["Eggplant", "I was purple and proud. Now I am soup. Remember me."], "eggplant-fridge1": ["Eggplant", "Darkness. Cold. An eggplant reflects on his life."], "eggplant-fridge2": ["Eggplant", "Close the door gently. A legend is resting."]};
+  var lastSubtitle = null, lastSpeech = null, sampleWaiters = {};
+  function sampleUrl(name) { return 'audio/' + name; }
+  function loadSample(name, onReady) {
+    if (sampleBuffers[name]) { if (onReady) onReady(true); return; }
+    if (onReady) (sampleWaiters[name] = sampleWaiters[name] || []).push(onReady);
+    if (sampleLoading[name] || !ctx) return;
+    sampleLoading[name] = true;
+    var settle = function (ok) {
+      delete sampleLoading[name]; // v4.2.2: failure must allow RETRY
+      var w = sampleWaiters[name] || []; delete sampleWaiters[name];
+      w.forEach(function (fn) { try { fn(ok); } catch (e) {} });
+    };
+    var done = function (buf) {
+      try {
+        var pr = ctx.decodeAudioData(buf, function (decoded) {
+          sampleBuffers[name] = decoded; settle(true);
+        }, function () { settle(false); });
+        if (pr && pr.catch) pr.catch(function () { settle(false); });
+      } catch (e) { settle(false); }
+    };
+    var embedded = window.__CVK_AUDIO_B64 && window.__CVK_AUDIO_B64[name];
+    if (embedded) { // single-file build: base64 ogg inline
+      try {
+        var bin = atob(embedded), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        done(bytes.buffer);
+      } catch (e) { settle(false); }
+      return;
+    }
+    if (typeof fetch === 'function')
+      fetch(sampleUrl(name)).then(function (r) {
+        if (!r.ok) throw new Error('nf'); return r.arrayBuffer();
+      }).then(done).catch(function () { settle(false); });
+    else settle(false);
+  }
+  /* v4.2.1 LAZY audio: ensure() used to decode ALL 85 samples on PLAY,
+     stalling the fridge on phones. Now only the current level's fridge/
+     pickup lines + a few screams load, staggered one per idle slice;
+     the rest load in the background after the door is open. */
+  var preloadQueue = [], preloadTimer = null;
+  function queueSamples(names, delayMs) {
+    names.forEach(function (n) {
+      if (!sampleBuffers[n] && !sampleLoading[n] &&
+          preloadQueue.indexOf(n) < 0) preloadQueue.push(n);
+    });
+    if (preloadTimer || !preloadQueue.length) return;
+    var stepFn = function () {
+      preloadTimer = null;
+      var n = preloadQueue.shift();
+      if (n) loadSample(n);
+      if (preloadQueue.length)
+        preloadTimer = setTimeout(stepFn, delayMs || 140);
+    };
+    preloadTimer = setTimeout(stepFn, delayMs || 140);
+  }
+  function preloadLevel(ids) {
+    if (!ctx) return;
+    var first = [];
+    (ids || []).forEach(function (ing) {
+      first.push('lines/' + ing + '-fridge1.ogg',
+                 'lines/' + ing + '-fridge2.ogg',
+                 'lines/' + ing + '-pickup1.ogg',
+                 'lines/' + ing + '-pickup2.ogg',
+                 'lines/' + ing + '-cut1.ogg');
+    });
+    first.push('gasp1.ogg', 'scream1.ogg', 'whimper1.ogg');
+    queueSamples(first, 90);
+    // everything else trickles in later, well after the fridge opens
+    setTimeout(function () { preloadSamplesStaggered(); }, 20000);
+  }
+  function preloadSamplesStaggered() {
+    var all = ['scream1.ogg','scream2.ogg','scream3.ogg','scream4.ogg',
+     'scream5.ogg','scream6.ogg','gasp1.ogg','gasp2.ogg','gasp3.ogg',
+     'whimper1.ogg','whimper2.ogg','sob1.ogg','sob2.ogg'];
+    Object.keys(PITCH_RATE).forEach(function (ing) {
+      Object.keys(LINE_COUNTS).forEach(function (ev) {
+        for (var i = 1; i <= LINE_COUNTS[ev]; i++)
+          all.push('lines/' + ing + '-' + ev + i + '.ogg');
+      });
+    });
+    queueSamples(all, 400);
+  }
+  function preloadSamples() {
+    if (!ctx) return;
+    ['scream1.ogg','scream2.ogg','scream3.ogg','scream4.ogg',
+     'scream5.ogg','scream6.ogg','gasp1.ogg','gasp2.ogg','gasp3.ogg',
+     'whimper1.ogg','whimper2.ogg','sob1.ogg','sob2.ogg'].forEach(loadSample);
+    Object.keys(PITCH_RATE).forEach(function (ing) {
+      Object.keys(LINE_COUNTS).forEach(function (ev) {
+        for (var i = 1; i <= LINE_COUNTS[ev]; i++)
+          loadSample('lines/' + ing + '-' + ev + i + '.ogg');
+      });
+    });
+  }
+  function playSample(name, opts) {
+    opts = opts || {};
+    if (!ensure()) return false;
+    if (!sampleBuffers[name]) { loadSample(name); return false; }
+    var buf = sampleBuffers[name];
+    var rate = opts.rate || 1;
+    var dur = buf.duration / rate;
+    if (!beginVoice(opts.type || 'sample', dur, opts.interrupt !== false))
+      return false;
+    voice.sample = true;
+    var src = ctx.createBufferSource(); src.buffer = buf;
+    src.playbackRate.value = rate;
+    var g = ctx.createGain(); g.gain.value = opts.vol || 0.95;
+    src.connect(g);
+    if (analyser) g.connect(analyser); else g.connect(voiceGain);
+    src.start(); voice.nodes.push(src);
+    return true;
+  }
+  function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+  function speak(ingredient, event) {
+    if (!ensure()) return false;
+    unlock();
+    var count = LINE_COUNTS[event] || 1;
+    var n = 1 + ((Math.random() * count) | 0);
+    var key = ingredient + '-' + event + n;
+    if (key === lastLineKey && count > 1) n = (n % count) + 1, key = ingredient + '-' + event + n;
+    lastLineKey = key;
+    var meta = LINE_TEXTS[key] || [ingredient, ''];
+    var startedAt = Date.now();
+    function start() {
+      var ok = playSample('lines/' + key + '.ogg',
+        { type: 'speech', rate: 1, vol: 1.15, interrupt: event !== 'escape' });
+      if (ok) {
+        logEvent('speech', n);
+        if (event === 'pickup') logEvent('pickupVoice');
+        if (event === 'cooking') logEvent('panicCry');
+        speechLog.push({ ingredient: ingredient, event: event, line: n });
+        if (speechLog.length > 60) speechLog.shift();
+        lastSpeech = { ingredient: ingredient, event: event, line: n,
+          key: key, at: Date.now(), bufferReady: true };
+      }
+      return ok;
+    }
+    // Subtitle FIRST: speaking is visible even before/if audio decodes.
+    lastSubtitle = { name: meta[0], text: meta[1], key: key, at: startedAt };
+    if (window.__cvkShowSubtitle)
+      try { window.__cvkShowSubtitle(meta[0], meta[1], 5); } catch (e) {}
+    if (sampleBuffers['lines/' + key + '.ogg']) return start();
+    // Not decoded yet: play the moment it lands (never silently drop the
+    // line — that was "the potato does not say anything").
+    loadSample('lines/' + key + '.ogg', function (ok) {
+      if (ok && Date.now() - startedAt < 9000) start();
+    });
+    return true;
+  }
+  function sampleScream(kind, rateMul) {
+    var names = kind === 'gasp' ? ['gasp1.ogg', 'gasp2.ogg', 'gasp3.ogg']
+      : kind === 'whimper' ? ['whimper1.ogg', 'whimper2.ogg', 'sob1.ogg', 'sob2.ogg']
+      : ['scream1.ogg', 'scream2.ogg', 'scream3.ogg', 'scream4.ogg',
+         'scream5.ogg', 'scream6.ogg'];
+    var ing = Object.keys(INGREDIENT_VOICES).filter(function (k) {
+      return INGREDIENT_VOICES[k] === VOICE; })[0] || 'potato';
+    var rate = (PITCH_RATE[ing] || 1) * (rateMul || 1) *
+      (0.97 + Math.random() * 0.06);
+    var ok = playSample(pick(names),
+      { type: kind === 'gasp' ? 'gasp' : 'sample', rate: rate, vol: 1.0 });
+    if (ok) logEvent('sampleScream');
+    return ok;
+  }
   var sobVariant = 0, yelpVariant = 0;
   /* Categorized event log (Phase 2): every voice/SFX start is recorded
      with its category so tests can assert event-sync + single channel. */
@@ -71,7 +246,7 @@
     'escape', 'cookingYelp', 'complain', 'pickup', 'knifeWhoosh', 'chop',
     'boardThunk', 'slice', 'separation', 'bowlClink', 'bowlDrop', 'splash',
     'boiling', 'steam', 'fridge', 'fridgeHum', 'roomTone', 'sliding',
-    'chime', 'click'];
+    'chime', 'click', 'speech', 'sampleScream'];
   var eventDetailArr = [], variantCounters = {};
   var eventLogArr = [];
   function logEvent(cat, variant) {
@@ -107,10 +282,47 @@
     for (var i = 0; i < 256; i++) { var x = i / 128 - 1; curve[i] = Math.tanh(1.7 * x); }
     shaper.curve = curve; shaper.oversample = '2x';
     shaper.connect(voiceGain);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+    analyser.connect(voiceGain); // samples -> analyser -> voice bus
     startRoomTone();
+    // no bulk preload here (v4.2.1 fridge fix) — see preloadLevel()
     return true;
   }
   function now() { return ctx ? ctx.currentTime : 0; }
+  /* v4.2.2 guaranteed unlock: resume inside the user's tap handler and
+     play a silent blip (Android/iOS require a gesture-started source). */
+  function unlock() {
+    if (!ensure()) return false;
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function () {});
+    }
+    try {
+      var b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      var src = ctx.createBufferSource(); src.buffer = b;
+      src.connect(master); src.start();
+    } catch (e) {}
+    return ctx.state === 'running';
+  }
+  function analyserRMS() {
+    if (!analyser || !ctx) return 0;
+    var data = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(data);
+    var sum = 0;
+    for (var i = 0; i < data.length; i++) {
+      var d = (data[i] - 128) / 128; sum += d * d;
+    }
+    return Math.sqrt(sum / data.length);
+  }
+  if (typeof document !== 'undefined') {
+    ['pointerdown', 'touchstart', 'touchend', 'click'].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        if (ctx && ctx.state !== 'running') unlock();
+      }, true);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && ctx && ctx.state !== 'running') unlock();
+    });
+  }
 
   /* ---- voice envelopes: single source of truth for sound + mouth ---- */
   function envelope(type, t) { // t = 0..1 through the voice sound
@@ -154,7 +366,22 @@
     }
     if (!ctx || !voice.type) return 0;
     var t = (now() - voice.start) / voice.dur;
-    if (t > 1) { voice.type = null; voice.nodes = []; return 0; }
+    if (t > 1) { voice.type = null; voice.nodes = []; voice.sample = false; return 0; }
+    if (voice.sample && analyser) {
+      // mouth driven by the ACTUAL recorded/TTS audio envelope
+      var data = new Uint8Array(analyser.fftSize);
+      analyser.getByteTimeDomainData(data);
+      var sum = 0;
+      for (var i = 0; i < data.length; i++) {
+        var d = (data[i] - 128) / 128; sum += d * d;
+      }
+      var lvl = Math.min(1, Math.sqrt(sum / data.length) * 3.2);
+      // v4.2.2 fallback: analyser silent (muted/blocked) but a line is
+      // playing -> timed mouth so the character still visibly speaks.
+      if (lvl < 0.03 && voice.type === 'speech')
+        return 0.35 + 0.4 * Math.abs(Math.sin(t * Math.PI * 7));
+      return lvl;
+    }
     return envelope(voice.type, t);
   }
   function stopVoice() {
@@ -169,7 +396,7 @@
       if (!interrupt) return false;
       stopVoice();
     }
-    voice.type = type; voice.start = now(); voice.dur = dur; voice.nodes = [];
+    voice.type = type; voice.start = now(); voice.dur = dur; voice.nodes = []; voice.sample = false;
     screamLevel = 0;
     if (voiceGain) voiceGain.gain.setTargetAtTime(voiceBase(), now(), 0.05);
     duckUntil = now() + dur + 0.15; // music ducks under the voice
@@ -250,21 +477,20 @@
   }
 
   /* ---- character voice (single channel, mouth-synced) ---- */
-  function gasp(big) { // surprised "hup!" when knife appears / looms
+  function synth_gasp(big) { // surprised "hup!" when knife appears / looms
     if (!beginVoice('gasp', big ? 0.34 : 0.26, false)) return;
-    logEvent('gasp');
     var b = VOICE.base * (big ? 1.5 : 1.35);
     noise({ dur: 0.15, vol: 0.13, filter: 'bandpass', f0: 800, f1: 1600, voice: true });
     voiceNote(b, b * 1.45, big ? 0.3 : 0.22, 0, 0.12);
   }
-  function whimper(pitch) { // nervous trembling "mm-mm-mm", own pitch per piece
+  function synth_whimper(pitch) { // nervous trembling "mm-mm-mm", own pitch per piece
     if (!beginVoice('whimper', 0.62, false)) return;
     logEvent('whimper');
     var b = VOICE.base * (pitch || 1) * (1.12 + Math.random() * 0.14);
     for (var i = 0; i < 3; i++)
       voiceNote(b - i * 18, b * 0.86 - i * 18, 0.17, i * 0.2, 0.075);
   }
-  function sob(pitch) { // varied crying sobs — never the same twice in a row
+  function synth_sob(pitch) { // varied crying sobs — never the same twice in a row
     sobVariant = (sobVariant + 1 + ((Math.random() * 2) | 0)) % 4;
     var patterns = [
       { f: 1.28, fall: 0.66, dur: 0.42 },
@@ -279,8 +505,7 @@
     voiceNote(b, b * p.fall * (VOICE.fall || 0.66) / 0.66, p.dur, 0, 0.13);
     noise({ dur: 0.16, delay: 0.04, vol: 0.035, filter: 'bandpass', f0: 1250, voice: true });
   }
-  function scream(variation) { // LONG scream, starts exactly at blade contact
-    logEvent('longScream', variation);
+  function synth_scream(variation) { // LONG scream, starts exactly at blade contact
     var b = VOICE.base * (variation >= 2 ? 1.07 : 1);
     if (variation === 0) { // 2.6s: WAAAAH — gasp — WAAAH — sobs
       if (!beginVoice('scream1', 2.6, true)) return;
@@ -323,9 +548,8 @@
     voiceNote(b, b * 0.8, 0.24, 0, 0.13);
     voiceNote(b * 1.08, b * 0.74, 0.26, 0.27, 0.12);
   }
-  function cookingYelp(pitch) { // dropped in: hot yelp, own profile
+  function synth_cookingYelp(pitch) { // dropped in: hot yelp, own profile
     if (!beginVoice('yelp', 0.5, true)) return;
-    logEvent('cookingYelp');
     var b = VOICE.base * (pitch || 1) * 1.72;
     voiceNote(b, b * 0.58, 0.46, 0, 0.2);
     noise({ dur: 0.16, vol: 0.06, filter: 'bandpass', f0: 1600, f1: 900, voice: true });
@@ -371,7 +595,7 @@
   function separationCry(variation) {
     if (!ctx) return;
     logEvent('separation');
-    pendingVoice = { at: now() + 0.25, fn: function () { sob(1 + variation * 0.12); } };
+    pendingVoice = { at: now() + 0.25, fn: function () { whimper(1 + variation * 0.12); } };
   }
   function pickup() { // knife pickup: wooden tap + grip, then the gasp
     if (!ensure()) return;
@@ -497,9 +721,8 @@
     logEvent('chime');
     [880,1175,1568].forEach(function(f,i){tone({type:'triangle',f0:f,dur:0.32,delay:i*0.09,vol:0.14});});
   }
-  function catchScream(){ // grabbed! long frightened scream, mouth-synced
+  function synth_catchScream(){ // grabbed! long frightened scream, mouth-synced
     if(!beginVoice('catch',0.95,true))return;
-    logEvent('pickupVoice');
     var b=VOICE.base;
     voiceNote(b*1.55,b*0.85,0.55,0,0.26);
     voiceNote(b*1.2,b*0.7,0.36,0.56,0.18);
@@ -508,6 +731,30 @@
   function pieceYelp(index){ // escaping piece caught: own pitch, no pileup
     if(voiceBusy())return;
     yelp(index);
+  }
+
+
+  /* v4.1 dispatchers: real recorded sample first, synth fallback. */
+  function gasp(big) { logEvent('gasp'); if (!sampleScream('gasp', big ? 1.05 : 1)) synth_gasp(big); }
+  function whimper(pitch) {
+    if (Math.random() < 0.55 && sampleScream('whimper', pitch || 1)) return;
+    synth_whimper(pitch);
+  }
+  function sob(pitch) {
+    if (Math.random() < 0.5 && sampleScream('whimper', (pitch || 1) * 0.94)) return;
+    synth_sob(pitch);
+  }
+  function scream(variation) {
+    logEvent('longScream', variation);
+    if (!sampleScream('scream', 1)) synth_scream(variation);
+  }
+  function cookingYelp(pitch) {
+    logEvent('cookingYelp');
+    if (!sampleScream('scream', 1.12)) synth_cookingYelp(pitch);
+  }
+  function catchScream() {
+    logEvent('pickupVoice');
+    if (!sampleScream('scream', 1.04)) synth_catchScream();
   }
 
   /* Kitchen room tone: very quiet filtered noise loop (ambience bus =
@@ -596,7 +843,12 @@
   }
 
   window.CVKAudio = {
-    ensure: ensure, startMusic: startMusic, mouthLevel: mouthLevel, voiceBusy: voiceBusy,
+    ensure: ensure, unlock: unlock, analyserRMS: analyserRMS,
+    lastSubtitle: function () { return lastSubtitle; },
+    lastSpeech: function () { return lastSpeech; },
+    bufferReady: function (name) { return !!sampleBuffers[name]; },
+    ctxState: function () { return ctx ? ctx.state : 'none'; },
+    startMusic: startMusic, mouthLevel: mouthLevel, voiceBusy: voiceBusy,
     gasp: gasp, whimper: whimper, sob: sob, scream: scream, yelp: yelp, complain: complain,
     panicCry: panicCry, mutter: mutter, escapeCry: escapeCry, cookingYelp: cookingYelp,
     sliding: sliding, steamHiss: steamHiss, boilingLoop: boilingLoop,
@@ -613,7 +865,11 @@
     fridgeOpen: fridgeOpen, fridgeClose: fridgeClose, fridgeHum: fridgeHum,
     humOn: function(){return !!humNodes;}, mistHiss: mistHiss,
     bowlClink: bowlClink, checklistChime: checklistChime,
-    catchScream: catchScream, pieceYelp: pieceYelp,
+    catchScream: catchScream, pieceYelp: pieceYelp, speak: speak,
+    sampleScream: sampleScream, preloadSamples: preloadSamples,
+    preloadLevel: preloadLevel,
+    samplesLoaded: function () { return Object.keys(sampleBuffers).length; },
+    speechLog: function () { return speechLog.slice(); },
     trembleVoice: trembleVoice, shortScream: shortScream,
     screamIntensity: screamIntensity, separationCry: separationCry,
     pickup: pickup, bowlDrop: bowlDrop,
