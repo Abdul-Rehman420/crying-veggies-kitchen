@@ -22,7 +22,7 @@
    ingredients exist as data only. */
 (function () {
   'use strict';
-  var VERSION = '4.2.2-guaranteed-fridge';
+  var VERSION = '4.3.0-phase9-ingredients';
   var POTATO_SCALE = 0.78; // Phase 1.2: 22% smaller, whole character+face
 
   /* Ingredient data (only potato is playable in Phase 1). Juice colour is
@@ -68,7 +68,44 @@
       skin:'#4a2472', flesh:'#e2d3ae', lid:0x452066, nose:0x3d1a5c, rough:0.24,
       face:{eyeX:0.31,eyeY:0.14,mouthY:-0.25,cheekX:0.48,cheekY:-0.13,eyeScale:0.96},
       dodge:0.62, escape:0.7, tearMul:1.1, preCry:0, dart:0.25, trembleMul:0.6, bob:0.7,
-      voice:{base:262,formant:540,formant2:1180,sobRate:0.85} })
+      voice:{base:262,formant:540,formant2:1180,sobRate:0.85} }),
+    /* ===== PHASE 9: six truly new ingredients (12 total) ===== */
+    cucumber: ingDef({ id:'cucumber', name:'Cucumber', icon:'', juice:0x9fd66a, trail:0xc4ec9a,
+      juiceName:'light green', scale:0.60, shape:{A:1.28,B:0.40,C:0.38,cutY:-0.01}, taper:0.16,
+      skin:'#1e5c2e', flesh:'#d8ecc0', lid:0x2c6b34, nose:0x2c6b34, rough:0.38,
+      face:{eyeX:0.30,eyeY:0.10,mouthY:-0.17,cheekX:0.48,cheekY:-0.08,eyeScale:0.98},
+      dodge:0.85, escape:0.95, tearMul:0.8, preCry:0, dart:0.35, trembleMul:0.55, bob:0.8,
+      voice:{base:420,formant:760,formant2:1600,sobRate:0.9} }),
+    apple: ingDef({ id:'apple', name:'Apple', icon:'', juice:0xf2d492, trail:0xf7e3ae,
+      juiceName:'pale cream-golden', scale:0.72, shape:{A:0.72,B:0.66,C:0.64,cutY:-0.02},
+      skin:'#b81a24', flesh:'#f7ecd2', lid:0x8f1420, nose:0x9c1620, rough:0.22,
+      face:{eyeX:0.30,eyeY:0.16,mouthY:-0.28,cheekX:0.46,cheekY:-0.14,eyeScale:1.05},
+      dodge:1.1, escape:1.15, tearMul:1.0, preCry:0, dart:0.9, trembleMul:1.05, bob:1.15,
+      voice:{base:600,formant:1000,formant2:2150,sobRate:1.15} }),
+    beetroot: ingDef({ id:'beetroot', name:'Beetroot', icon:'', juice:0xa8123e, trail:0xc2184e,
+      juiceName:'deep magenta-red', scale:0.72, shape:{A:0.70,B:0.70,C:0.62,cutY:-0.02},
+      skin:'#7d1840', flesh:'#b81a4e', lid:0x5c0e2a, nose:0x5c0e2a, rough:0.5,
+      face:{eyeX:0.29,eyeY:0.14,mouthY:-0.29,cheekX:0.45,cheekY:-0.15,eyeScale:1.0},
+      dodge:0.8, escape:0.82, tearMul:1.15, preCry:0, dart:0.4, trembleMul:0.8, bob:0.85,
+      voice:{base:360,formant:700,formant2:1500,sobRate:1.0} }),
+    strawberry: ingDef({ id:'strawberry', name:'Strawberry', icon:'', juice:0xe81e3c, trail:0xff4a5e,
+      juiceName:'bright red', scale:0.70, shape:{A:0.66,B:0.72,C:0.58,cutY:0.02},
+      skin:'#c21830', flesh:'#f2808e', lid:0xa8162c, nose:0xa8162c, rough:0.3,
+      face:{eyeX:0.27,eyeY:0.22,mouthY:-0.24,cheekX:0.42,cheekY:-0.08,eyeScale:1.0},
+      dodge:1.3, escape:1.25, tearMul:1.2, preCry:0, dart:1.2, trembleMul:1.35, bob:1.3,
+      voice:{base:960,formant:1500,formant2:3000,sobRate:1.4} }),
+    lemon: ingDef({ id:'lemon', name:'Lemon', icon:'', juice:0xf7e26a, trail:0xfbe98e,
+      juiceName:'pale yellow', scale:0.66, shape:{A:1.02,B:0.54,C:0.50,cutY:-0.01},
+      skin:'#e8c81a', flesh:'#fbe98e', lid:0xc9a814, nose:0xc9a814, rough:0.45,
+      face:{eyeX:0.30,eyeY:0.13,mouthY:-0.21,cheekX:0.47,cheekY:-0.10,eyeScale:1.04},
+      dodge:1.15, escape:1.1, tearMul:1.05, preCry:0, dart:1.0, trembleMul:1.2, bob:1.1,
+      voice:{base:740,formant:1250,formant2:2550,sobRate:1.25} }),
+    mushroom: ingDef({ id:'mushroom', name:'Mushroom', icon:'', juice:0xe2d4b8, trail:0xefe4cc,
+      juiceName:'pale beige', scale:0.74, shape:{A:0.78,B:0.70,C:0.62,cutY:0.10},
+      skin:'#9a7a5c', flesh:'#efe4cc', lid:0x8a6a4e, nose:0xd8c8a8, rough:0.62,
+      face:{eyeX:0.27,eyeY:0.30,mouthY:0.02,cheekX:0.42,cheekY:0.14,eyeScale:0.98},
+      dodge:0.55, escape:0.6, tearMul:1.25, preCry:1, dart:0.2, trembleMul:1.1, bob:0.65,
+      voice:{base:500,formant:880,formant2:1850,sobRate:1.3} })
   };
 
   /* ===== PHASE 5: SEPARATE RIG PROFILES + BEHAVIOUR CLIPS =====
@@ -145,7 +182,73 @@
       dodgeAmp:0.64, dodgeSpeed:0.62, dodgeHeight:0.18, tireAfter:2,
       escapeSpeed:0.68, escapeTurn:0.32, escapeWiggle:0.035, hopDist:0.42, hopDur:0.66, hopHeight:0.14,
       pickupSquash:2.1, pickupWiggle:13, pickupTears:9, cutSquash:0.7, sepDelay:1.45, sepBounce:0.6,
-      cookBobFreq:1.8, cookBobAmp:0.034, cookSway:0.11, juiceDrip:0.75, voicePitch:0.92 }
+      cookBobFreq:1.8, cookBobAmp:0.034, cookSway:0.11, juiceDrip:0.75, voicePitch:0.92 },
+    cucumber: { label:'cool calm, then quietly panics', eyeW:0.9, eyeH:1.02, pupil:0.95,
+      browThick:0.022, browArch:0.55, browTilt:0.85, browMove:0.05, browFreq:9,
+      mouthW:0.8, mouthH:1.1, mouthDroop:0.14, mouthWobble:0.04, mouthFreq:10,
+      cheek:0.7, blinkSlow:4.2, blinkFast:1.2, blinkDur:0.26, blinkStyle:'slow',
+      tearRate:0.8, tearSize:0.9, tearBead:0.85, trembleAmp:0.5, trembleFreq:26,
+      fearGain:1.15, fearCurve:1.7, fearFloor:0.04, fearRise:2.6, fearFall:1.1,
+      eyeOpenMul:0.94, dartAmp:0.3, dartFreq:5.5, blend:0.8, mouthAmp:0.9, mouthLag:18,
+      dodgeAmp:0.85, dodgeSpeed:0.9, dodgeHeight:0.2, tireAfter:3,
+      escapeSpeed:0.95, escapeTurn:0.5, escapeWiggle:0.05, hopDist:0.55, hopDur:0.44, hopHeight:0.2,
+      pickupSquash:2.5, pickupWiggle:16, pickupTears:5, cutSquash:0.85, sepDelay:0.8, sepBounce:0.9,
+      cookBobFreq:2.6, cookBobAmp:0.02, cookSway:0.06, juiceDrip:0.9, voicePitch:0.98 },
+    apple: { label:'cheerful denial, bouncy panic', eyeW:1.0, eyeH:1.18, pupil:0.9,
+      browThick:0.024, browArch:0.8, browTilt:1.1, browMove:0.08, browFreq:18,
+      mouthW:1.0, mouthH:1.4, mouthDroop:0.1, mouthWobble:0.08, mouthFreq:20,
+      cheek:1.25, blinkSlow:2.8, blinkFast:0.85, blinkDur:0.16, blinkStyle:'double',
+      tearRate:1.05, tearSize:0.95, tearBead:0.9, trembleAmp:1.1, trembleFreq:52,
+      fearGain:1.1, fearCurve:0.9, fearFloor:0.08, fearRise:3.0, fearFall:1.4,
+      eyeOpenMul:1.08, dartAmp:0.95, dartFreq:11, blend:1.4, mouthAmp:1.1, mouthLag:27,
+      dodgeAmp:1.2, dodgeSpeed:1.3, dodgeHeight:0.4, tireAfter:4,
+      escapeSpeed:1.2, escapeTurn:1.0, escapeWiggle:0.1, hopDist:0.7, hopDur:0.36, hopHeight:0.38,
+      pickupSquash:3.5, pickupWiggle:34, pickupTears:7, cutSquash:1.25, sepDelay:0.5, sepBounce:1.35,
+      cookBobFreq:4.2, cookBobAmp:0.034, cookSway:0.12, juiceDrip:0.6, voicePitch:1.06 },
+    beetroot: { label:'deep dramatic, stains everything', eyeW:0.96, eyeH:1.0, pupil:1.05,
+      browThick:0.03, browArch:0.9, browTilt:1.2, browMove:0.055, browFreq:11,
+      mouthW:0.92, mouthH:1.18, mouthDroop:0.2, mouthWobble:0.055, mouthFreq:12,
+      cheek:0.95, blinkSlow:3.6, blinkFast:1.1, blinkDur:0.3, blinkStyle:'single',
+      tearRate:1.2, tearSize:1.1, tearBead:1.1, trembleAmp:0.75, trembleFreq:32,
+      fearGain:1.0, fearCurve:1.15, fearFloor:0.12, fearRise:2.0, fearFall:0.7,
+      eyeOpenMul:0.92, dartAmp:0.4, dartFreq:6.5, blend:0.9, mouthAmp:0.95, mouthLag:16,
+      dodgeAmp:0.8, dodgeSpeed:0.82, dodgeHeight:0.22, tireAfter:3,
+      escapeSpeed:0.85, escapeTurn:0.42, escapeWiggle:0.045, hopDist:0.5, hopDur:0.5, hopHeight:0.2,
+      pickupSquash:2.6, pickupWiggle:20, pickupTears:8, cutSquash:0.95, sepDelay:1.0, sepBounce:0.85,
+      cookBobFreq:2.8, cookBobAmp:0.028, cookSway:0.09, juiceDrip:1.5, voicePitch:0.94 },
+    strawberry: { label:'sweet squeaky, seeds everywhere', eyeW:1.04, eyeH:1.26, pupil:0.85,
+      browThick:0.02, browArch:0.88, browTilt:1.3, browMove:0.09, browFreq:24,
+      mouthW:0.85, mouthH:1.5, mouthDroop:0.1, mouthWobble:0.11, mouthFreq:27,
+      cheek:1.3, blinkSlow:2.2, blinkFast:0.7, blinkDur:0.13, blinkStyle:'double',
+      tearRate:1.3, tearSize:0.88, tearBead:0.8, trembleAmp:1.35, trembleFreq:66,
+      fearGain:1.2, fearCurve:0.7, fearFloor:0.14, fearRise:3.6, fearFall:1.8,
+      eyeOpenMul:1.14, dartAmp:1.25, dartFreq:15, blend:1.65, mouthAmp:1.12, mouthLag:32,
+      dodgeAmp:1.35, dodgeSpeed:1.5, dodgeHeight:0.38, tireAfter:4,
+      escapeSpeed:1.3, escapeTurn:1.3, escapeWiggle:0.13, hopDist:0.66, hopDur:0.32, hopHeight:0.34,
+      pickupSquash:3.7, pickupWiggle:42, pickupTears:9, cutSquash:1.3, sepDelay:0.4, sepBounce:1.5,
+      cookBobFreq:5.0, cookBobAmp:0.032, cookSway:0.14, juiceDrip:1.1, voicePitch:1.18 },
+    lemon: { label:'sour sharp, sprays when cut', eyeW:0.94, eyeH:1.12, pupil:0.92,
+      browThick:0.023, browArch:0.66, browTilt:1.35, browMove:0.085, browFreq:20,
+      mouthW:0.82, mouthH:1.3, mouthDroop:0.12, mouthWobble:0.1, mouthFreq:24,
+      cheek:0.85, blinkSlow:2.6, blinkFast:0.8, blinkDur:0.15, blinkStyle:'flutter',
+      tearRate:1.15, tearSize:0.92, tearBead:0.88, trembleAmp:1.2, trembleFreq:60,
+      fearGain:1.14, fearCurve:0.8, fearFloor:0.1, fearRise:3.2, fearFall:1.6,
+      eyeOpenMul:1.04, dartAmp:1.1, dartFreq:13.5, blend:1.5, mouthAmp:1.08, mouthLag:29,
+      dodgeAmp:1.25, dodgeSpeed:1.35, dodgeHeight:0.34, tireAfter:4,
+      escapeSpeed:1.18, escapeTurn:1.1, escapeWiggle:0.11, hopDist:0.64, hopDur:0.35, hopHeight:0.32,
+      pickupSquash:3.3, pickupWiggle:38, pickupTears:8, cutSquash:1.15, sepDelay:0.45, sepBounce:1.4,
+      cookBobFreq:4.6, cookBobAmp:0.03, cookSway:0.13, juiceDrip:1.6, voicePitch:1.1 },
+    mushroom: { label:'shy soft, hides in dark corner', eyeW:1.02, eyeH:0.96, pupil:1.1,
+      browThick:0.026, browArch:1.0, browTilt:1.25, browMove:0.04, browFreq:8,
+      mouthW:0.78, mouthH:1.0, mouthDroop:0.24, mouthWobble:0.07, mouthFreq:9,
+      cheek:0.9, blinkSlow:4.8, blinkFast:1.6, blinkDur:0.38, blinkStyle:'droopy',
+      tearRate:1.4, tearSize:1.15, tearBead:1.25, trembleAmp:1.05, trembleFreq:38,
+      fearGain:1.05, fearCurve:1.0, fearFloor:0.34, fearRise:2.4, fearFall:0.5,
+      eyeOpenMul:0.88, dartAmp:0.25, dartFreq:4.8, blend:0.7, mouthAmp:0.82, mouthLag:13,
+      dodgeAmp:0.6, dodgeSpeed:0.65, dodgeHeight:0.16, tireAfter:2,
+      escapeSpeed:0.62, escapeTurn:0.35, escapeWiggle:0.04, hopDist:0.44, hopDur:0.6, hopHeight:0.15,
+      pickupSquash:2.2, pickupWiggle:15, pickupTears:10, cutSquash:0.75, sepDelay:1.3, sepBounce:0.65,
+      cookBobFreq:2.1, cookBobAmp:0.024, cookSway:0.07, juiceDrip:0.5, voicePitch:1.0 }
   };
   Object.keys(INGREDIENTS).forEach(function (id) {
     INGREDIENTS[id].rig = RIG_PROFILES[id];
@@ -155,10 +258,20 @@
     { name:'Tomato Soup', method:'Boiling', icon:'', items:['tomato','onion'] },
     { name:'Vegetable Soup', method:'Boiling', icon:'', items:['potato','carrot','onion','tomato'] },
     { name:'Carrot Stew', method:'Simmering', icon:'', items:['carrot','potato'] },
-    { name:'Mixed Vegetable Curry', method:'Simmering', icon:'', items:['tomato','onion','pepper','eggplant'] }
+    { name:'Mixed Vegetable Curry', method:'Simmering', icon:'', items:['tomato','onion','pepper','eggplant'] },
+    /* PHASE 9 bonus cards: single-ingredient A-D levels so the six new
+       ingredients are playable before Phase 10's 11 levels/methods.
+       Always unlocked for testing; main progression stays 5 levels. */
+    { name:'Cucumber Salad', method:'Boiling', icon:'', bonus:true, items:['cucumber'] },
+    { name:'Apple Dessert', method:'Boiling', icon:'', bonus:true, items:['apple'] },
+    { name:'Beetroot Stew', method:'Boiling', icon:'', bonus:true, items:['beetroot'] },
+    { name:'Strawberry Dessert', method:'Boiling', icon:'', bonus:true, items:['strawberry'] },
+    { name:'Lemon Soup', method:'Boiling', icon:'', bonus:true, items:['lemon'] },
+    { name:'Mushroom Curry', method:'Boiling', icon:'', bonus:true, items:['mushroom'] }
   ];
+  var MAIN_LEVEL_COUNT = 5;
   var levelIndex = 0, unlockedLevel = 0; // persisted unlock progression
-  try { unlockedLevel = Math.min(LEVELS.length - 1,
+  try { unlockedLevel = Math.min(MAIN_LEVEL_COUNT - 1,
     Math.max(0, parseInt(localStorage.getItem('cvk-unlocked') || '0', 10) || 0)); } catch (e) {}
   function saveUnlocks(){ try { localStorage.setItem('cvk-unlocked', String(unlockedLevel)); } catch (e) {} }
   var CUR = INGREDIENTS.potato; // ingredient whose shape is being built/cut
@@ -817,6 +930,27 @@
       if (dy > 0.78) amp -= (dy - 0.78) * 0.30;
     } else if (id === 'eggplant') {  // smooth glossy teardrop
       amp *= 0.22;
+    } else if (id === 'cucumber') {  // long ridges along the body
+      amp = amp * 0.3 + 0.030 * Math.cos(phi * 10) + 0.010 * Math.cos(phi * 20);
+    } else if (id === 'apple') {     // dimpled top + bottom, gentle lobes
+      amp = amp * 0.3 + 0.020 * Math.cos(phi * 5);
+      if (dy > 0.68) amp -= (dy - 0.68) * 0.55;
+      if (dy < -0.78) amp -= (-dy - 0.78) * 0.4;
+    } else if (id === 'beetroot') {  // rough root, pinched bottom
+      amp *= 0.9;
+      amp += 0.014 * Math.sin(dy * 16.0);
+      if (dy < -0.55) amp -= (-dy - 0.55) * 0.35;
+    } else if (id === 'strawberry') { // wide shoulders, pointed tip
+      amp *= 0.35;
+      if (dy < 0.15) amp -= (0.15 - dy) * 0.34;
+      if (dy > 0.8) amp -= (dy - 0.8) * 0.3;
+    } else if (id === 'lemon') {     // pointed ends, dimpled skin
+      amp *= 0.45;
+      amp -= Math.pow(Math.abs(dx), 5) * 0.16;
+    } else if (id === 'mushroom') {  // wide cap over a narrow stem
+      amp *= 0.3;
+      if (dy < 0.12) amp -= (0.12 - dy) * 0.36;
+      if (dy > 0.82) amp -= (dy - 0.82) * 0.18;
     }
     var nearV = clamp(Math.abs(dx) * 3.2, 0, 1);                    // x=0 plane
     var nearH = clamp(Math.abs(dy - POT.cutY / POT.B) * 3.2, 0, 1); // y=cutY plane
@@ -980,6 +1114,51 @@
           g.beginPath(); g.ellipse(Math.random()*w, Math.random()*h, 2.2, 1.4, 0, 0, 7); g.fill(); }
         for (var k2=0;k2<10;k2++){ g.fillStyle='rgba(255,255,255,.16)';
           g.beginPath(); g.ellipse(Math.random()*w, Math.random()*h*0.6, 34+Math.random()*46, 6+Math.random()*8, -0.4, 0, 7); g.fill(); }
+      } else if (def.id==='cucumber'){ // dark green ridges + pale stripes + spikes
+        for (var cx=0;cx<w;cx+=52){ var cg=g.createLinearGradient(cx,0,cx+52,0);
+          cg.addColorStop(0,'rgba(4,40,14,.55)'); cg.addColorStop(0.5,'rgba(190,235,160,.20)');
+          cg.addColorStop(1,'rgba(4,40,14,.55)'); g.fillStyle=cg; g.fillRect(cx,0,52,h); }
+        for (var cs=0;cs<260;cs++){ g.fillStyle='rgba(230,250,210,.75)';
+          g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h,2.6,1.6,0,0,7); g.fill(); }
+      } else if (def.id==='apple'){ // glossy red, blush stripes + lenticels
+        var ag=g.createLinearGradient(0,0,0,h);
+        ag.addColorStop(0,'rgba(255,190,110,.4)'); ag.addColorStop(0.4,'rgba(255,255,255,0)');
+        ag.addColorStop(1,'rgba(110,4,14,.4)'); g.fillStyle=ag; g.fillRect(0,0,w,h);
+        for (var ax=6;ax<w;ax+=30){ g.strokeStyle='rgba(255,170,90,.28)'; g.lineWidth=7;
+          g.beginPath(); g.moveTo(ax,0); g.bezierCurveTo(ax+18,h*0.35,ax-14,h*0.7,ax+6,h); g.stroke(); }
+        for (var ap=0;ap<700;ap++){ g.fillStyle='rgba(255,225,180,.4)';
+          g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h,2.2,1.4,0,0,7); g.fill(); }
+      } else if (def.id==='beetroot'){ // deep magenta, root rings + soil speckle
+        for (var by=12;by<h;by+=34){ g.strokeStyle='rgba(40,2,18,.5)'; g.lineWidth=5;
+          g.beginPath(); g.moveTo(0,by); g.bezierCurveTo(w*0.3,by+10,w*0.7,by-10,w,by+4); g.stroke();
+          g.strokeStyle='rgba(255,120,170,.3)'; g.lineWidth=2.5;
+          g.beginPath(); g.moveTo(0,by+7); g.lineTo(w,by+11); g.stroke(); }
+        for (var bp=0;bp<500;bp++){ g.fillStyle='rgba(30,10,8,.45)';
+          g.fillRect(Math.random()*w,Math.random()*h,3,2); }
+      } else if (def.id==='strawberry'){ // seeded red: pale seed pits in rows
+        var sg=g.createLinearGradient(0,0,0,h);
+        sg.addColorStop(0,'rgba(255,170,140,.35)'); sg.addColorStop(1,'rgba(120,4,24,.4)');
+        g.fillStyle=sg; g.fillRect(0,0,w,h);
+        for (var sy=26;sy<h;sy+=44) for (var sx=18;sx<w;sx+=44){
+          var ox=sx+((sy/44)%2)*22;
+          g.fillStyle='rgba(120,6,26,.65)'; g.beginPath();
+          g.ellipse(ox,sy,6,9,0,0,7); g.fill();
+          g.fillStyle='rgba(255,240,190,.95)'; g.beginPath();
+          g.ellipse(ox,sy,3.4,6,0,0,7); g.fill(); }
+      } else if (def.id==='lemon'){ // dimpled yellow peel
+        for (var lp=0;lp<2600;lp++){ var lx=Math.random()*w, ly=Math.random()*h;
+          g.fillStyle='rgba(160,120,4,.4)'; g.beginPath(); g.arc(lx,ly,3.2,0,7); g.fill();
+          g.fillStyle='rgba(255,250,190,.55)'; g.beginPath(); g.arc(lx-1.4,ly-1.4,1.8,0,7); g.fill(); }
+        var lg=g.createLinearGradient(0,0,0,h);
+        lg.addColorStop(0,'rgba(255,255,220,.35)'); lg.addColorStop(1,'rgba(170,125,0,.3)');
+        g.fillStyle=lg; g.fillRect(0,0,w,h);
+      } else if (def.id==='mushroom'){ // tan cap speckle over pale stem band
+        var mg=g.createLinearGradient(0,0,0,h);
+        mg.addColorStop(0,'rgba(255,235,205,.3)'); mg.addColorStop(0.55,'rgba(90,60,35,.25)');
+        mg.addColorStop(0.62,'rgba(245,235,215,.85)'); mg.addColorStop(1,'rgba(210,190,160,.9)');
+        g.fillStyle=mg; g.fillRect(0,0,w,h);
+        for (var mp=0;mp<800;mp++){ g.fillStyle=mp%3?'rgba(80,52,30,.35)':'rgba(255,244,220,.4)';
+          g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h*0.58,3.4,2.2,0,0,7); g.fill(); }
       } else { // eggplant deep gloss gradient, purple -> magenta sheen
         var eg = g.createLinearGradient(0,0,w,h);
         eg.addColorStop(0,'rgba(200,140,255,.38)'); eg.addColorStop(0.5,'rgba(255,255,255,0)');
@@ -990,7 +1169,7 @@
       // fine pores + glossy moisture droplets (wet realistic skin)
       for (var p2=0;p2<3200;p2++){ g.fillStyle = p2%3 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.14)';
         g.fillRect(Math.random()*w, Math.random()*h, 2, 2); }
-      if (def.id==='tomato'||def.id==='pepper'||def.id==='eggplant'){
+      if (def.id==='tomato'||def.id==='pepper'||def.id==='eggplant'||def.id==='apple'||def.id==='cucumber'||def.id==='strawberry'){
         for (var d3=0;d3<130;d3++){ var dx=Math.random()*w, dy=Math.random()*h, dr=3+Math.random()*8;
           var dg=g.createRadialGradient(dx-dr*0.3,dy-dr*0.3,0.5,dx,dy,dr);
           dg.addColorStop(0,'rgba(255,255,255,.85)'); dg.addColorStop(0.55,'rgba(255,255,255,.18)');
@@ -1041,6 +1220,53 @@
       if (def.id==='carrot'){ // pale core
         g.fillStyle='rgba(255,205,140,.85)'; g.beginPath(); g.arc(w/2,h/2,w*0.13,0,7); g.fill();
         g.strokeStyle='rgba(210,110,20,.65)'; g.lineWidth=6; g.beginPath(); g.arc(w/2,h/2,w*0.13,0,7); g.stroke();
+      }
+      if (def.id==='cucumber'){ // pale seeded core, seed rows
+        g.fillStyle='rgba(240,250,220,.8)'; g.beginPath();
+        g.ellipse(w/2,h/2,w*0.3,h*0.22,0,0,7); g.fill();
+        g.strokeStyle='rgba(120,180,90,.6)'; g.lineWidth=6; g.beginPath();
+        g.ellipse(w/2,h/2,w*0.42,h*0.36,0,0,7); g.stroke();
+        for (var cj=0;cj<36;cj++){ var ca2=cj/36*Math.PI*2;
+          g.fillStyle='rgba(255,252,230,.95)'; g.beginPath();
+          g.ellipse(w/2+Math.cos(ca2)*w*0.2, h/2+Math.sin(ca2)*h*0.14, 6, 3.6, ca2, 0, 7); g.fill(); }
+      }
+      if (def.id==='apple'){ // cream flesh, core + brown seeds
+        g.fillStyle='rgba(255,250,230,.85)'; g.beginPath();
+        g.ellipse(w/2,h/2,w*0.17,h*0.24,0,0,7); g.fill();
+        g.strokeStyle='rgba(200,170,110,.7)'; g.lineWidth=5; g.beginPath();
+        g.ellipse(w/2,h/2,w*0.17,h*0.24,0,0,7); g.stroke();
+        for (var aj=0;aj<6;aj++){ var aa=aj/6*Math.PI*2;
+          g.fillStyle='rgba(90,50,20,.95)'; g.beginPath();
+          g.ellipse(w/2+Math.cos(aa)*w*0.07, h/2+Math.sin(aa)*h*0.11, 5.5, 9, aa, 0, 7); g.fill(); }
+      }
+      if (def.id==='beetroot'){ // magenta rings, strong stain
+        for (var br=18;br<380;br+=30){ g.strokeStyle=br%60?'rgba(90,4,36,.65)':'rgba(255,150,190,.55)';
+          g.lineWidth=8; g.beginPath(); g.arc(w/2,h/2,br,0,7); g.stroke(); }
+        g.fillStyle='rgba(255,170,200,.8)'; g.beginPath(); g.arc(w/2,h/2,w*0.07,0,7); g.fill();
+      }
+      if (def.id==='strawberry'){ // pale core, radiating flesh
+        g.fillStyle='rgba(255,235,225,.9)'; g.beginPath();
+        g.ellipse(w/2,h/2,w*0.13,h*0.3,0,0,7); g.fill();
+        for (var sj=0;sj<16;sj++){ var sa=sj/16*Math.PI*2;
+          g.strokeStyle='rgba(255,200,205,.8)'; g.lineWidth=5; g.beginPath();
+          g.moveTo(w/2,h/2); g.lineTo(w/2+Math.cos(sa)*w*0.48,h/2+Math.sin(sa)*h*0.48); g.stroke(); }
+      }
+      if (def.id==='lemon'){ // segments with membranes + seeds
+        for (var lj=0;lj<8;lj++){ var la=lj/8*Math.PI*2;
+          g.fillStyle='rgba(255,244,160,.75)'; g.beginPath();
+          g.moveTo(w/2,h/2); g.arc(w/2,h/2,w*0.46,la+0.05,la+Math.PI/4-0.05); g.closePath(); g.fill();
+          g.strokeStyle='rgba(255,252,235,.95)'; g.lineWidth=7; g.beginPath();
+          g.moveTo(w/2,h/2); g.lineTo(w/2+Math.cos(la)*w*0.48,h/2+Math.sin(la)*h*0.48); g.stroke(); }
+        for (var lk=0;lk<8;lk++){ var la2=lk/8*Math.PI*2+0.4;
+          g.fillStyle='rgba(255,250,220,.95)'; g.beginPath();
+          g.ellipse(w/2+Math.cos(la2)*w*0.24,h/2+Math.sin(la2)*h*0.24,5,8,la2,0,7); g.fill(); }
+      }
+      if (def.id==='mushroom'){ // pale flesh, gill lines
+        for (var mj=0;mj<28;mj++){ var ma=mj/28*Math.PI*2;
+          g.strokeStyle='rgba(170,140,105,.65)'; g.lineWidth=4; g.beginPath();
+          g.moveTo(w/2+Math.cos(ma)*w*0.12,h/2+Math.sin(ma)*h*0.12);
+          g.lineTo(w/2+Math.cos(ma)*w*0.48,h/2+Math.sin(ma)*h*0.48); g.stroke(); }
+        g.fillStyle='rgba(255,250,238,.9)'; g.beginPath(); g.arc(w/2,h/2,w*0.12,0,7); g.fill();
       }
       // juice streaks from the cut edge, ingredient coloured
       var jc = '#'+def.juice.toString(16).padStart(6,'0');
@@ -1358,6 +1584,59 @@
           leaf(ex-0.12, yy+0.1, (j%2)*0.16-0.08, 0.3, 0, 2.2, 0.9, greenD);
         }
       }
+    }
+    /* PHASE 9 decorations, region-split like the face */
+    if ((def.id==='apple'||def.id==='strawberry'||def.id==='beetroot') && vert!=='bottom'){
+      var topY9 = def.shape.B * 0.92, off9 = kind==='whole' ? 0 : SLICE.x + side*0.06;
+      if (def.id==='apple'){ // brown stem + green leaf
+        curvedStem(off9, topY9 - 0.04, 0, 0.14, 0.36, 0.045, mat(0x5c3a1a, 0.85));
+        leaf(off9 + 0.2, topY9 + 0.3, 0.02, 0.2, 0, -1.15, 1.05, greenL);
+      } else if (def.id==='strawberry'){ // leafy cap star
+        curvedStem(off9, topY9 - 0.02, 0, 0.1, 0.26, 0.04);
+        for (var si=0;si<7;si++){ var sa2=si/7*Math.PI*2 + 0.2;
+          if (kind!=='whole' && Math.sign(Math.cos(sa2))!==side && Math.abs(Math.cos(sa2))>0.3) continue;
+          leaf(off9+Math.cos(sa2)*0.26, topY9+0.01, Math.sin(sa2)*0.22,
+            Math.sin(sa2)*1.45, 0, -Math.cos(sa2)*1.45, 0.9, si%2 ? green : greenL);
+        }
+        var hub9 = mesh(new THREE.SphereGeometry(0.12, 12, 10), greenD, off9, topY9 + 0.02, 0, inner);
+        hub9.scale.y = 0.5; hub9.castShadow = false;
+      } else { // beetroot leaf stems (magenta stalks, green blades)
+        for (var bi=0;bi<4;bi++){
+          curvedStem(off9 + (bi-1.5)*0.08, topY9 - 0.03, (bi%2)*0.05,
+            (bi-1.5)*0.16, 0.4, 0.032, mat(0xa8123e, 0.6));
+          leaf(off9 + (bi-1.5)*0.2, topY9 + 0.42, (bi%2)*0.05,
+            (bi%2)*0.4-0.2, 0, (bi-1.5)*0.45, 1.0, bi%2 ? greenL : green);
+        }
+      }
+    }
+    if (def.id==='beetroot' && vert!=='top'){ // root tail
+      var tail = mesh(new THREE.ConeGeometry(0.07, 0.5, 10), mat(0x6e1030, 0.7),
+        SLICE.x, -def.shape.B - 0.16, 0, inner);
+      tail.rotation.x = Math.PI; tail.rotation.z = 0.12; tail.castShadow = false;
+    }
+    if (def.id==='cucumber' && side<=0){ // blossom-end nub on the left end
+      var nub = mesh(new THREE.SphereGeometry(0.09, 10, 8), greenD,
+        -def.shape.A*0.98, 0, 0, inner);
+      nub.scale.set(0.6, 1, 1); nub.castShadow = false;
+    }
+    if (def.id==='lemon' && side!==0){ // pointed end nub on each side piece
+      var lnub = mesh(new THREE.ConeGeometry(0.1, 0.24, 10), mat(0xd8b414, 0.55),
+        side*def.shape.A*0.99, 0, 0, inner);
+      lnub.rotation.z = side > 0 ? -Math.PI/2 : Math.PI/2; lnub.castShadow = false;
+    }
+    if (def.id==='lemon' && kind==='whole'){
+      [-1,1].forEach(function(sd){
+        var ln2 = mesh(new THREE.ConeGeometry(0.1, 0.24, 10), mat(0xd8b414, 0.55),
+          sd*def.shape.A*0.99, 0, 0, inner);
+        ln2.rotation.z = sd > 0 ? -Math.PI/2 : Math.PI/2; ln2.castShadow = false;
+      });
+      leaf(0.1, def.shape.B*0.95, 0, 0.2, 0, -1.0, 0.85, greenL);
+    }
+    if (def.id==='mushroom' && vert!=='bottom'){ // gill disc under the cap
+      var gill = mesh(new THREE.CylinderGeometry(def.shape.A*0.8, def.shape.A*0.62, 0.07, 22),
+        mat(0xd8c0a0, 0.85), kind==='whole' ? 0 : SLICE.x + side*0.05,
+        def.shape.B*0.16, 0, inner);
+      gill.castShadow = false;
     }
     if (def.id==='carrot'){ // ridge arcs across the front, split by region
       var ridgeMat = mat(0x9a480c, 0.75);
@@ -3487,7 +3766,7 @@
   }
   function startGame(levelIdx) {
     if (levelIdx != null) {
-      if (levelIdx > unlockedLevel) return false;
+      if (levelIdx < MAIN_LEVEL_COUNT && levelIdx > unlockedLevel) return false;
       levelIndex = levelIdx;
     }
     CVKAudio.unlock(); // inside the PLAY tap: gesture-unlocks audio
@@ -3542,7 +3821,13 @@
     var wrap = $('level-cards'); if (!wrap) return;
     wrap.innerHTML = '';
     LEVELS.forEach(function (lv, i) {
-      var locked = i > unlockedLevel;
+      if (lv.bonus && i === MAIN_LEVEL_COUNT) {
+        var sec = document.createElement('div');
+        sec.className = 'level-section';
+        sec.textContent = 'NEW INGREDIENTS — BONUS';
+        wrap.appendChild(sec);
+      }
+      var locked = !lv.bonus && i > unlockedLevel;
       var card = document.createElement('button');
       card.className = 'level-card' + (locked ? ' locked' : '') + (i === levelIndex ? ' current' : '');
       card.id = 'level-card-' + i;
@@ -3554,7 +3839,7 @@
       card.innerHTML =
         '<span class="lc-face" style="background:radial-gradient(circle at 35% 30%,' +
           'rgba(255,255,255,.45),transparent 55%),' + first.skin + '"><i></i></span>' +
-        '<span class="lc-main"><span class="lc-kicker">LEVEL ' + (i + 1) + '</span>' +
+        '<span class="lc-main"><span class="lc-kicker">' + (lv.bonus ? 'BONUS · NEW' : 'LEVEL ' + (i + 1)) + '</span>' +
         '<b>' + lv.name + '</b><small>' +
         lv.items.map(function (id) { return INGREDIENTS[id].name; }).join(' · ') +
         ' · ' + (lv.items.length * 4) + ' pieces</small>' +
@@ -3566,16 +3851,16 @@
       wrap.appendChild(card);
     });
     var sub = $('start-subtitle');
-    if (sub) sub.textContent = 'Level ' + (levelIndex + 1) + ' — ' + levelDef().name;
-    var done = bestStars.filter(function (v) { return v > 0; }).length;
+    if (sub) sub.textContent = (levelDef().bonus ? 'Bonus — ' : 'Level ' + (levelIndex + 1) + ' — ') + levelDef().name;
+    var done = bestStars.slice(0, MAIN_LEVEL_COUNT).filter(function (v) { return v > 0; }).length;
     var pn = $('menu-progress-num'), pf = $('menu-progress-fill'),
         px = $('menu-progress-next'), lb = $('levels-badge');
-    if (pn) pn.textContent = done + ' / ' + LEVELS.length;
-    if (pf) pf.style.width = Math.round(done / LEVELS.length * 100) + '%';
-    if (px) px.textContent = done >= LEVELS.length
-      ? 'Every dish complete. They forgive you. Almost.'
-      : 'Next dish: ' + LEVELS[Math.min(unlockedLevel, LEVELS.length - 1)].name;
-    if (lb) lb.textContent = done + ' / ' + LEVELS.length;
+    if (pn) pn.textContent = done + ' / ' + MAIN_LEVEL_COUNT;
+    if (pf) pf.style.width = Math.round(done / MAIN_LEVEL_COUNT * 100) + '%';
+    if (px) px.textContent = done >= MAIN_LEVEL_COUNT
+      ? 'Every dish complete. Try the new-ingredient bonus cards!'
+      : 'Next dish: ' + LEVELS[Math.min(unlockedLevel, MAIN_LEVEL_COUNT - 1)].name;
+    if (lb) lb.textContent = done + ' / ' + MAIN_LEVEL_COUNT;
   }
   function pickupKnife() {
     if (state !== 'idle') return;
@@ -3883,7 +4168,8 @@
   function completeLevel() {
     state = 'complete';
     buzz([40, 60, 40, 60, 90]);
-    if (levelIndex >= unlockedLevel && levelIndex < LEVELS.length - 1)
+    if (!levelDef().bonus && levelIndex >= unlockedLevel &&
+        levelIndex < MAIN_LEVEL_COUNT - 1)
       unlockedLevel = levelIndex + 1; saveUnlocks();
     setInstruction(levelDef().name + ' is ready… ');
     pieces.forEach(function(q){ q.location = 'done'; setEmotion(q, 'sad'); });
@@ -3911,7 +4197,8 @@
     if (cst) cst.innerHTML = '<span>' + levelDef().name + '</span><span>' +
       totalPieces() + ' pieces</span><span>' +
       Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2) + '</span>';
-    $('btn-next').classList.toggle('hidden', levelIndex >= LEVELS.length - 1);
+    $('btn-next').classList.toggle('hidden',
+      levelIndex === MAIN_LEVEL_COUNT - 1 || levelIndex >= LEVELS.length - 1);
     setTimeout(function () {
       if (state !== 'complete') return;
       $('banner-complete').classList.remove('hidden');
@@ -6577,7 +6864,7 @@
     startLevel: function(i){ return startGame(i); },
     showLevels: showLevels,
     setTimeScale: function(n){ timeScale = clamp(n == null ? 1 : n, 0, 10); return timeScale; },
-    unlockAllForTest: function(){ unlockedLevel = LEVELS.length - 1; renderLevelCards(); return unlockedLevel; },
+    unlockAllForTest: function(){ unlockedLevel = MAIN_LEVEL_COUNT - 1; renderLevelCards(); return unlockedLevel; },
     start: startGame, pickup: pickupKnife, cut: function () { return doCut(1); },
     openFridge: openFridge, catchPotato: catchFridgePotato,
     fridgeScreen: function () { return toScreen(new THREE.Vector3(FRIDGE_X, 1.53, 0.6)); },

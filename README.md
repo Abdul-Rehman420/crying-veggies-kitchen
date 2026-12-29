@@ -8,8 +8,10 @@ you catch them, slice them, chase the escaping pieces and boil the dish.
 
 **Play:** https://abdul-rehman420.github.io/crying-veggies-kitchen/
 
-**Version v4.2.2-guaranteed-fridge** — fridge auto-opens, ingredients
-speak with subtitles, WebGL2 only, phone ultra-lite mode (touch starts lite, FPS shown in menu).
+**Version v4.3.0-phase9-ingredients** — 12 ingredients (new: cucumber,
+apple, beetroot, strawberry, lemon, mushroom), 5 main levels + 6 bonus
+cards, fridge auto-opens, ingredients speak with subtitles, WebGL2 only,
+phone ultra-lite mode (touch starts lite, FPS shown in menu).
 Play on mobile in Chrome via the link above (not a file viewer).
 If you still see an old version, hard-refresh (browser cache).
 
@@ -38,15 +40,18 @@ Every level runs four sequences:
 4. Carrot Stew — carrot + potato (8 pieces)
 5. Mixed Vegetable Curry — tomato + onion + bell pepper + eggplant (16 pieces)
 
+Bonus cards (one new ingredient each): Cucumber Salad, Apple Dessert,
+Beetroot Stew, Strawberry Dessert, Lemon Soup, Mushroom Curry.
+
 Progress, stars and settings are saved in your browser.
 
 ## About this build
 
-- Version **4.0.0-realistic-dark** — dark creepy night kitchen, realistic
-  detailed ingredients and props, dark premium UI.
+- Version **4.3.0-phase9-ingredients** — 12 ingredients, dark creepy
+  night kitchen, realistic detailed ingredients and props, dark premium UI.
 - Built with HTML5, CSS and JavaScript + [Three.js](https://threejs.org/)
   (vendored in `vendor/`, MIT — see `vendor/THREE-LICENSE.txt`).
-- Renders with WebGPU where supported, with automatic WebGL2 fallback.
+- Renders with WebGL2 (classic renderer).
   Graphics quality (Auto/High/Medium/Low), camera shake, haptics, touch
   sensitivity and volume sliders are in Settings.
 - Fonts: Cinzel + Nunito (SIL Open Font License, embedded; see
