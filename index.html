@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2255%22 r=%2240%22 fill=%22%23a9763f%22/><circle cx=%2235%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><circle cx=%2265%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><path d=%22M35 78 Q50 66 65 78%22 stroke=%22%23111%22 stroke-width=%225%22 fill=%22none%22/></svg>">
+<title>Crying Veggies Kitchen — They cry. You cook.</title>
+<meta name="description" content="A dark first-person cooking game. Catch them in the fridge, slice them, catch the escaping pieces, boil the dish.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{"imports":{
+  "three":"./vendor/three.webgpu.js",
+  "three/webgpu":"./vendor/three.webgpu.js",
+  "three/tsl":"./vendor/three.tsl.js",
+  "three/addons/":"./vendor/addons/"
+}}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></symbol>
+  <symbol id="i-levels" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3.6 12.6L12 17l8.4-4.4-1.8-1L12 15l-6.6-3.4z"/><path d="M3.6 16.6L12 21l8.4-4.4-1.8-1L12 19l-6.6-3.4z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.7 7.7 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.7 7.7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.7 7.7 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path d="M15.5 8.8a4.6 4.6 0 0 1 0 6.4l-1.3-1.4a2.8 2.8 0 0 0 0-3.6z"/><path d="M18 6a8.4 8.4 0 0 1 0 12l-1.3-1.4a6.6 6.6 0 0 0 0-9.2z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm.1 14.6a1.35 1.35 0 1 1 0-2.7 1.35 1.35 0 0 1 0 2.7zm1.4-5.2c-.7.35-1 .66-1 1.5h-1.9c0-1.62.7-2.3 1.72-2.86.6-.33.88-.66.88-1.2 0-.68-.5-1.1-1.22-1.1-.82 0-1.32.52-1.4 1.4H8.6C8.72 7.6 10.06 6.4 12 6.4c1.86 0 3.2 1.1 3.2 2.72 0 1.34-.66 2.1-1.7 2.68z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M12 3a5 5 0 0 1 5 5v3h1.2A1.8 1.8 0 0 1 20 12.8v6.4A1.8 1.8 0 0 1 18.2 21H5.8A1.8 1.8 0 0 1 4 19.2v-6.4A1.8 1.8 0 0 1 5.8 11H7V8a5 5 0 0 1 5-5zm-3.2 8h6.4V8a3.2 3.2 0 1 0-6.4 0z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45l-5.8 3.05 1.1-6.45-4.7-4.6 6.5-.95z"/></symbol>
+  <symbol id="i-knife" viewBox="0 0 24 24"><path d="M20.5 3.5c-6.8.6-12.6 5-15.3 11.6L3 21l1.8-1.4c.7.5 1.6.4 2.2-.2l3.2-3.2c6.2-2.2 10.1-6.9 10.8-12.2zM6.2 17.6l-1.4 1.4 1.1-2.1c.1.3.2.5.3.7z"/></symbol>
+  <symbol id="i-pot" viewBox="0 0 24 24"><path d="M5 10h14l-1.2 8.2A2.6 2.6 0 0 1 15.2 20H8.8a2.6 2.6 0 0 1-2.6-1.8zm-1.6-1.6h17.2v2H3.4zM9 5.6c0-1 .8-1.4.8-2.4M13 5.6c0-1 .8-1.4.8-2.4" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-basket" viewBox="0 0 24 24"><path d="M5.5 9L9 3.6a1.4 1.4 0 0 1 2.2 1.7L8.6 9h6.8L12.8 5.3a1.4 1.4 0 0 1 2.2-1.7L18.5 9H21l-1.5 9.4A2.4 2.4 0 0 1 17.1 20H6.9a2.4 2.4 0 0 1-2.4-1.6L3 9z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15.5 4.5L8 12l7.5 7.5 1.8-1.8L11.6 12l5.7-5.7z"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.3 4H3.4A9 9 0 1 0 12 3v3.4L7.6 2 3.4 6.4 7.6 10.8V7.4A7 7 0 0 1 12 5z" transform="translate(1.5 1) scale(.92)"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3l9.5 8.5h-2.7V21h-5v-6h-3.6v6h-5v-9.5H2.5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9.3 16.6L4.8 12l-1.7 1.7 6.2 6.2L20.9 8.3 19.2 6.6z"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.8S5.6 10 5.6 15a6.4 6.4 0 0 0 12.8 0C18.4 10 12 2.8 12 2.8z"/></symbol>
+</svg>
+<div id="game-wrap">
+  <canvas id="game-canvas"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <div id="hud-top" class="hidden">
+    <div id="hud-title">Crying Veggies Kitchen</div>
+    <div id="hud-buttons">
+      <button id="btn-menu" class="icon-btn" aria-label="Pause" aria-haspopup="true" aria-expanded="false">
+        <svg class="ic"><use href="#i-pause"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+  <div id="sequence-label" class="hidden">Sequence A · Fridge</div>
+  <div id="checklist" class="hidden" aria-label="Recipe checklist"></div>
+  <div id="collect-counter" class="hidden"></div>
+  <div id="instruction" class="hidden">Tap the fridge to open!</div>
+
+  <div id="progress" class="hidden" aria-label="Cut progress">
+    <span class="cut-dot" id="dot-0" title="Vertical cut"><svg class="ic"><use href="#i-knife"/></svg></span>
+    <span class="cut-dot" id="dot-1" title="Horizontal cut"><svg class="ic flip"><use href="#i-knife"/></svg></span>
+  </div>
+
+  <button id="btn-cut" class="hidden"><svg class="ic"><use href="#i-knife"/></svg> CUT!</button>
+
+  <div id="overlay-start">
+    <div class="menu-col">
+      <div class="title-block">
+        <div class="title-kicker">THEY CRY. YOU COOK.</div>
+        <h1><span class="t-small">CRYING</span><span class="t-big">VEGGIES</span><span class="t-mid">KITCHEN</span></h1>
+        <div class="title-rule"><span></span><svg class="ic drop"><use href="#i-drop"/></svg><span></span></div>
+        <p class="subtitle" id="start-subtitle">Level 1 — Potato Soup</p>
+      </div>
+      <div class="menu-spacer"></div>
+      <button id="btn-start" class="btn-ember"><svg class="ic"><use href="#i-play"/></svg> PLAY</button>
+      <div class="menu-grid">
+        <button id="btn-levels-menu" class="btn-glass"><svg class="ic"><use href="#i-levels"/></svg> Levels</button>
+        <button id="btn-settings-menu" class="btn-glass"><svg class="ic"><use href="#i-gear"/></svg> Settings</button>
+        <button id="btn-sound-menu" class="btn-glass"><svg class="ic"><use href="#i-sound"/></svg> Sound</button>
+        <button id="btn-howto" class="btn-glass"><svg class="ic"><use href="#i-help"/></svg> How to Play</button>
+      </div>
+      <div class="progress-card">
+        <div class="progress-head"><span>Your kitchen progress</span><span id="menu-progress-num">0 / 5</span></div>
+        <div class="progress-bar"><div id="menu-progress-fill"></div></div>
+        <div class="progress-next" id="menu-progress-next">Next dish: Potato Soup</div>
+      </div>
+      <div class="menu-foot" id="menu-gfx-label">…</div>
+    </div>
+  </div>
+
+  <div id="overlay-levels" class="overlay hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <button id="btn-back-levels" class="icon-btn small" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+        <h2>Levels</h2>
+        <div class="sheet-badge" id="levels-badge">0 / 5</div>
+      </div>
+      <div id="level-cards" aria-label="Level select"></div>
+    </div>
+  </div>
+
+  <div id="menu-panel" class="overlay hidden" role="menu" aria-label="Paused">
+    <div class="sheet modal">
+      <h2 class="modal-title">Paused</h2>
+      <p class="modal-sub">The veggies hold their breath…</p>
+      <button id="btn-resume" class="btn-ember wide"><svg class="ic"><use href="#i-play"/></svg> Resume</button>
+      <button id="menu-restart" class="btn-glass wide"><svg class="ic"><use href="#i-restart"/></svg> Restart Level</button>
+      <button id="menu-levels" class="btn-glass wide"><svg class="ic"><use href="#i-levels"/></svg> Levels</button>
+      <button id="menu-settings" class="btn-glass wide"><svg class="ic"><use href="#i-gear"/></svg> Settings</button>
+      <button id="btn-main-menu" class="btn-glass wide"><svg class="ic"><use href="#i-home"/></svg> Main Menu</button>
+    </div>
+  </div>
+
+  <div id="overlay-settings" class="overlay hidden">
+    <div class="sheet">
+      <div class="sheet-head">
+        <button id="btn-back-settings" class="icon-btn small" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+        <h2>Settings</h2>
+        <div class="sheet-badge" id="gfx-label">…</div>
+      </div>
+      <div class="set-group">
+        <div class="set-title">Audio</div>
+        <button id="menu-sound" class="btn-glass wide"><svg class="ic"><use href="#i-sound"/></svg> Sound: On</button>
+        <div class="vol-row"><label for="vol-master">Master</label>
+          <input id="vol-master" type="range" min="0" max="100" value="100" aria-label="Master volume">
+          <span id="vol-master-val">100%</span></div>
+        <div class="vol-row"><label for="vol-music">Music</label>
+          <input id="vol-music" type="range" min="0" max="100" value="100" aria-label="Music volume">
+          <span id="vol-music-val">100%</span></div>
+        <div class="vol-row"><label for="vol-sfx">SFX</label>
+          <input id="vol-sfx" type="range" min="0" max="100" value="100" aria-label="SFX volume">
+          <span id="vol-sfx-val">100%</span></div>
+        <div class="vol-row"><label for="vol-voices">Voices</label>
+          <input id="vol-voices" type="range" min="0" max="100" value="100" aria-label="Voices volume">
+          <span id="vol-voices-val">100%</span></div>
+      </div>
+      <div class="set-group">
+        <div class="set-title">Graphics &amp; Feel</div>
+        <button id="menu-graphics" class="btn-glass wide">Graphics: Auto</button>
+        <button id="menu-shake" class="btn-glass wide">Camera Shake: Normal</button>
+        <button id="set-haptics" class="btn-glass wide">Haptics: On</button>
+        <div class="vol-row"><label for="set-sensitivity">Touch</label>
+          <input id="set-sensitivity" type="range" min="50" max="160" value="100" aria-label="Touch sensitivity">
+          <span id="set-sensitivity-val">100%</span></div>
+      </div>
+      <p class="tiny">Settings save automatically on this device.</p>
+    </div>
+  </div>
+
+  <div id="overlay-howto" class="overlay hidden">
+    <div class="sheet modal">
+      <h2 class="modal-title">How to Play</h2>
+      <div class="howto-steps">
+        <div><b>A · Fridge</b><span>Tap the fridge, then tap each frightened ingredient to catch it into the bowl.</span></div>
+        <div><b>B · Cutting</b><span>Tap the knife, drag to aim the blade, swipe or press CUT. Two cuts, four pieces.</span></div>
+        <div><b>C · Collect</b><span>The pieces escape! Tap each one before it slips away — they tire out.</span></div>
+        <div><b>D · Cooking</b><span>Tap the glowing piece to drop it in the pot. Boil the dish. They will complain.</span></div>
+      </div>
+      <button id="btn-back-howto" class="btn-ember wide">Got It</button>
+    </div>
+  </div>
+
+  <div id="banner-complete" class="hidden">
+    <div class="sheet modal complete">
+      <div id="complete-stars" aria-label="Stars"></div>
+      <h2 id="complete-title">Soup Complete!</h2>
+      <p class="modal-sub" id="complete-text">Boiling together, sad and tired.</p>
+      <div class="complete-stats" id="complete-stats"></div>
+      <button id="btn-next" class="btn-ember wide">Next Level <svg class="ic"><use href="#i-play"/></svg></button>
+      <button id="btn-replay" class="btn-glass wide"><svg class="ic"><use href="#i-restart"/></svg> Replay</button>
+      <button id="btn-levels" class="btn-glass wide"><svg class="ic"><use href="#i-levels"/></svg> Level Select</button>
+    </div>
+  </div>
+</div>
+<div id="boot-loading">Warming up the dark kitchen…</div>
+<script type="module" src="js/boot.js"></script>
+</body>
+</html>
