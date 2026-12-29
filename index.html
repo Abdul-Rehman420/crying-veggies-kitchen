@@ -3,9 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2255%22 r=%2240%22 fill=%22%23a9763f%22/><circle cx=%2235%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><circle cx=%2265%22 cy=%2248%22 r=%227%22 fill=%22%23111%22/><path d=%22M35 78 Q50 66 65 78%22 stroke=%22%23111%22 stroke-width=%225%22 fill=%22none%22/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%2307090d%22/><ellipse cx=%2250%22 cy=%2256%22 rx=%2238%22 ry=%2233%22 fill=%22%23a9763f%22/><circle cx=%2236%22 cy=%2250%22 r=%227%22 fill=%22%23fff6e0%22/><circle cx=%2264%22 cy=%2250%22 r=%227%22 fill=%22%23fff6e0%22/><circle cx=%2236%22 cy=%2252%22 r=%223.5%22 fill=%22%23111%22/><circle cx=%2264%22 cy=%2252%22 r=%223.5%22 fill=%22%23111%22/><path d=%22M29 60 q3 10 -2 15 q-6 -5 -2 -15z%22 fill=%22%237fd4e8%22/><path d=%22M71 60 q3 10 -2 15 q-6 -5 -2 -15z%22 fill=%22%237fd4e8%22/><path d=%22M36 80 Q50 69 64 80%22 stroke=%22%23111%22 stroke-width=%225%22 fill=%22none%22 stroke-linecap=%22round%22/></svg>">
+<meta name="theme-color" content="#07090d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Crying Veggies Kitchen — They cry. You cook.">
+<meta property="og:description" content="A dark first-person cooking game: catch them in the fridge, slice them, catch the escaping pieces, then cook 11 dishes six ways. They will plead. Ignore them.">
+<meta property="og:url" content="https://abdul-rehman420.github.io/crying-veggies-kitchen/">
+<meta property="og:image" content="https://abdul-rehman420.github.io/crying-veggies-kitchen/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Crying Veggies Kitchen — They cry. You cook.">
+<meta name="twitter:description" content="Catch them. Slice them. Cook them six ways. 11 levels, 12 crying ingredients, free in your browser.">
+<meta name="twitter:image" content="https://abdul-rehman420.github.io/crying-veggies-kitchen/og-image.svg">
 <title>Crying Veggies Kitchen — They cry. You cook.</title>
-<meta name="description" content="A dark first-person cooking game. Catch them in the fridge, slice them, catch the escaping pieces, cook the dish six ways.">
+<meta name="description" content="A dark first-person cooking game. Catch them in the fridge, slice them, catch the escaping pieces, cook 11 dishes six ways. Free in your browser, phone-friendly.">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {"imports":{
@@ -89,8 +99,7 @@
         <div class="progress-bar"><div id="menu-progress-fill"></div></div>
         <div class="progress-next" id="menu-progress-next">Next dish: Potato Soup</div>
       </div>
-      <div class="menu-foot" id="menu-gfx-label">…</div>
-      <div class="menu-foot menu-version" id="menu-version">v4.4.0-phase10-levels-methods</div>
+      <div class="menu-foot menu-version" id="menu-version">v5.0.0-final</div>
     </div>
   </div>
 
@@ -178,7 +187,41 @@
     </div>
   </div>
 </div>
-<div id="boot-loading">Warming up the dark kitchen…</div>
+<div id="boot-loading" role="status" aria-label="Loading">
+  <div class="boot-card">
+    <div class="boot-kicker">THEY CRY. YOU COOK.</div>
+    <div class="boot-title">CRYING VEGGIES<br>KITCHEN</div>
+    <div class="boot-bar"><div id="boot-bar-fill"></div></div>
+    <div id="boot-status">Warming up the dark kitchen…</div>
+    <div id="boot-pct">0%</div>
+  </div>
+</div>
+<script>
+/* Loading progress + friendly fallback if the game cannot start
+   (very slow connection, old browser, WebGL unavailable). */
+window.__cvkBootProgress = function (pct, msg) {
+  var f = document.getElementById('boot-bar-fill');
+  var s = document.getElementById('boot-status');
+  var p = document.getElementById('boot-pct');
+  if (f) f.style.width = pct + '%';
+  if (s && msg) s.textContent = msg;
+  if (p) p.textContent = pct + '%';
+};
+window.__cvkBootFail = function (msg) {
+  var s = document.getElementById('boot-status');
+  var p = document.getElementById('boot-pct');
+  if (s) s.innerHTML = msg;
+  if (p) p.innerHTML = '<button id="boot-reload" type="button">Reload</button>';
+  var b = document.getElementById('boot-reload');
+  if (b) b.onclick = function () { location.reload(); };
+};
+setTimeout(function () {
+  if (document.getElementById('boot-loading') && !window.__cvk)
+    window.__cvkBootFail('The kitchen is taking a long time to load.<br>' +
+      'Check your connection, then reload.<br>' +
+      'This game needs a browser with WebGL2 (recent Chrome works best).');
+}, 30000);
+</script>
 <script type="module" src="js/boot.js"></script>
 </body>
 </html>

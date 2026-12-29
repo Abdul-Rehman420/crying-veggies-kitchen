@@ -1,4 +1,4 @@
-/* Crying Veggies Kitchen v4.4.0 audio: REAL recorded CC0 screams +
+/* Crying Veggies Kitchen v5.0.0-final audio: REAL recorded CC0 screams +
    TTS speaking lines (audio/, see audio/LICENSES.md), synthesized
    fallback if a sample is missing. Phase 5 base: SYNTHESIZED with
    WebAudio, no recorded clips/files (labelled honestly). Per-ingredient

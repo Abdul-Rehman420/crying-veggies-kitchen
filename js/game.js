@@ -22,7 +22,7 @@
    ingredients exist as data only. */
 (function () {
   'use strict';
-  var VERSION = '4.4.0-phase10-levels-methods';
+  var VERSION = '5.0.0-final';
   var POTATO_SCALE = 0.78; // Phase 1.2: 22% smaller, whole character+face
 
   /* Ingredient data (only potato is playable in Phase 1). Juice colour is

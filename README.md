@@ -8,11 +8,10 @@ you catch them, slice them, chase the escaping pieces and boil the dish.
 
 **Play:** https://abdul-rehman420.github.io/crying-veggies-kitchen/
 
-**Version v4.4.0-phase10-levels-methods** — 12 ingredients, 11 main
-levels + 2 bonus cards, 6 cooking methods (boiling, frying, pan,
-pressure cooker, simmering, oven), fridge auto-opens, ingredients
-speak with subtitles, WebGL2 only, phone ultra-lite mode (touch
-starts lite, FPS shown in menu).
+**Version v5.0.0-final** — 12 ingredients, 11 main levels + 2 bonus
+cards, 6 cooking methods (boiling, frying, pan, pressure cooker,
+simmering, oven), fridge auto-opens, ingredients speak with
+subtitles, WebGL2 only, phone ultra-lite mode, loading screen.
 Play on mobile in Chrome via the link above (not a file viewer).
 If you still see an old version, hard-refresh (browser cache).
 

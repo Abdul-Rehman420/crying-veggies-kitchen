@@ -1,4 +1,4 @@
-/* Crying Veggies Kitchen v4.2.2-guaranteed-fridge.
+/* Crying Veggies Kitchen v5.0.0-final (Phase 11 final polish).
    WebGL2-ONLY renderer (user request: WebGPU caused freezes/jank on
    their phone). Classic Three.js 0.188.0 WebGLRenderer, vendored
    locally, no CDN, no WebGPU/TSL anywhere.
@@ -271,7 +271,7 @@ function qualityInfo() {
     calls: renderer ? renderer.info.render.calls : 0,
     tris: renderer ? renderer.info.render.triangles : 0,
     reflection: TIERS[state.tier].reflection, postError: state.postError,
-    ultra: state.ultra, version: '4.4.0-phase10-levels-methods'
+    ultra: state.ultra, version: '5.0.0-final'
   };
 }
 
@@ -287,14 +287,14 @@ function setQuality(mode) {
 }
 
 function updateLabel() {
-  const label = state.backend + (IS_TOUCH ? ' touch' : '') + ' · ' +
-    (state.mode === 'auto' ? 'Auto (' + state.tier + (state.ultra ? ' ultra' : '') + ')'
-                           : state.tier) +
-    (state.fps ? ' · ' + Math.round(state.fps) + ' fps' : '') + ' · v4.2.2';
+  // v5.0.0: player-facing label only (no fps/backend diagnostics in UI;
+  // those stay in qualityInfo() for tests). Menu footer shows version.
+  const label = state.mode === 'auto'
+    ? 'Auto · ' + state.tier[0].toUpperCase() + state.tier.slice(1) +
+      (state.ultra ? ' (lite)' : '')
+    : state.tier[0].toUpperCase() + state.tier.slice(1);
   const el = document.getElementById('gfx-label');
   if (el) el.textContent = label;
-  const foot = document.getElementById('menu-gfx-label');
-  if (foot) foot.textContent = label.toUpperCase();
   const btn = document.getElementById('menu-graphics');
   if (btn) btn.textContent = 'Graphics: ' +
     (state.mode === 'auto' ? 'Auto' : state.mode[0].toUpperCase() + state.mode.slice(1));
@@ -309,7 +309,7 @@ function fpsTick(now) {
   const fps = fpsFrames * 1000 / (now - fpsWindowStart);
   state.fps = fps;
   fpsFrames = 0; fpsWindowStart = now;
-  updateLabel(); // live FPS in menu footer = user-reportable diagnostics
+  updateLabel();
   if (state.mode !== 'auto' || now - lastStep < 1000) return;
   const idx = TIER_ORDER.indexOf(state.tier);
   const cap = IS_TOUCH ? 1 : TIER_ORDER.length - 1;
@@ -322,10 +322,10 @@ function fpsTick(now) {
     settings.autoTier = state.tier; saveSettings(); applyTier();
   } else if (fps > 50 && state.ultra) {
     // phone proving itself: leave ultra-lite first, then tier up later
-    if (++goodWindows >= 6) { state.ultra = false; lastStep = now; goodWindows = 0;
+    if (++goodWindows >= 10) { state.ultra = false; lastStep = now; goodWindows = 0;
       settings.autoTier = 'low'; saveSettings(); applyTier(); }
   } else if (fps > 50 && idx < cap) {
-    if (++goodWindows >= 6) { state.tier = TIER_ORDER[idx + 1]; lastStep = now; goodWindows = 0; applyTier(); }
+    if (++goodWindows >= 10) { state.tier = TIER_ORDER[idx + 1]; lastStep = now; goodWindows = 0; applyTier(); }
   } else goodWindows = 0;
 }
 
@@ -420,8 +420,20 @@ function applyScene(scene, camera) {
   applyTier();
 }
 
+function bootProgress(pct, msg) {
+  if (window.__cvkBootProgress) window.__cvkBootProgress(pct, msg);
+}
 async function boot() {
+  bootProgress(8, 'Warming up the dark kitchen…');
   const canvas = document.getElementById('game-canvas');
+  // Friendly fallback: no WebGL2 = clear message, not a black screen.
+  let gl2 = null;
+  try { gl2 = document.createElement('canvas').getContext('webgl2'); }
+  catch (e) { gl2 = null; }
+  if (!gl2) throw new Error('WEBGL2_UNAVAILABLE');
+  const lose = gl2.getExtension('WEBGL_lose_context');
+  if (lose) lose.loseContext(); // free the probe context immediately
+  bootProgress(20, 'Lighting the stove…');
   renderer = new THREE.WebGLRenderer({
     canvas, antialias: !IS_TOUCH, // v4.2.2: MSAA off on phones (perf)
     stencil: false, depth: true,
@@ -431,7 +443,7 @@ async function boot() {
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     const el = document.getElementById('menu-version');
-    if (el) el.textContent = 'v4.2.2 · graphics reset — please reload the page';
+    if (el) el.textContent = 'Graphics reset — please reload the page';
   });
   state.backend = 'WebGL2';
   renderer.shadowMap.enabled = true;
@@ -456,6 +468,7 @@ async function boot() {
   // assigned by the bundle entry AFTER this module evaluates (imports
   // hoist). WebGPU init used to mask this with its await; the sync
   // WebGLRenderer boot must yield so the assignment lands first.
+  bootProgress(38, 'Waking the vegetables…');
   await null;
   // Load the classic game scripts now that THREE + renderer exist.
   if (window.__CVK_INLINE_SCRIPTS) {
@@ -463,14 +476,20 @@ async function boot() {
     for (const code of window.__CVK_INLINE_SCRIPTS)
       (0, eval)(code);
   } else {
+    let loaded = 0;
     for (const src of ['js/audio-data-1.js','js/audio-data-2.js','js/audio-data-3.js','js/audio-data-4.js','js/audio-data-5.js','js/audio-data-6.js','js/audio-data-7.js','js/audio-data-8.js','js/audio.js', 'js/game.js']) {
       await new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = src; s.onload = resolve; s.onerror = reject;
+        s.src = src; s.onload = resolve;
+        s.onerror = () => reject(new Error('LOAD_FAILED:' + src));
         document.body.appendChild(s);
       });
+      loaded++;
+      bootProgress(38 + loaded * 24,
+        loaded === 1 ? 'Teaching them to scream…' : 'Sharpening the knife…');
     }
   }
+  bootProgress(88, 'Opening the fridge…');
   if (window.__cvk) {
     applyScene(window.__cvk.scene, window.__cvk.camera);
     // v4.2.1: NO full-scene compile/double-render warmup — on a phone
@@ -478,13 +497,27 @@ async function boot() {
     // scene, so its shaders/textures compile on the first menu frames;
     // cut/cook materials compile behind the transition fade.
   }
+  bootProgress(100, 'Dinner is ready.');
   const loading = document.getElementById('boot-loading');
-  if (loading) loading.remove();
+  if (loading) {
+    loading.classList.add('boot-done');
+    setTimeout(() => loading.remove(), 450);
+  }
   updateLabel();
 }
 
 boot().catch(e => {
-  const loading = document.getElementById('boot-loading');
-  if (loading) loading.textContent = 'Could not start the kitchen: ' + (e && e.message || e);
-  console.error(e);
+  const msg = String(e && e.message || e);
+  const friendly = msg === 'WEBGL2_UNAVAILABLE'
+    ? 'Sorry — this kitchen needs WebGL2 graphics,<br>' +
+      'which this browser could not provide.<br>' +
+      'Please try a recent version of Chrome.'
+    : 'Sorry — the kitchen could not start.<br>' +
+      'Check your connection, then reload.<br>' +
+      'A recent version of Chrome works best.';
+  if (window.__cvkBootFail) window.__cvkBootFail(friendly);
+  else {
+    const loading = document.getElementById('boot-loading');
+    if (loading) loading.textContent = friendly.replace(/<br>/g, ' ');
+  }
 });
