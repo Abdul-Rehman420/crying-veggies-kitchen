@@ -22,7 +22,7 @@
    ingredients exist as data only. */
 (function () {
   'use strict';
-  var VERSION = '4.0.0-realistic-dark';
+  var VERSION = '4.2.2-guaranteed-fridge';
   var POTATO_SCALE = 0.78; // Phase 1.2: 22% smaller, whole character+face
 
   /* Ingredient data (only potato is playable in Phase 1). Juice colour is
@@ -168,8 +168,8 @@
 
   /* ================= renderer / scene / camera ================= */
   var canvas = document.getElementById('game-canvas');
-  // Renderer is created by js/boot.js: WebGPURenderer where supported,
-  // automatic WebGL2 fallback. No 1MB in-chat limit anymore (user decision
+  // Renderer is created by js/boot.js: classic WebGL2 only (v4.2.0,
+  // user request — WebGPU froze/janked on their phone). No 1MB limit:
   // 2026-12-29): zip delivery, quality first, mobile perf via quality tiers.
   var renderer = window.CVK_RENDERER;
   if (!renderer) throw new Error('Open index.html (boot.js creates the renderer first)');
@@ -273,16 +273,18 @@
   var pendantSpot = new THREE.SpotLight(0xffc37a, 30, 14, 0.62, 0.55, 1.6);
   pendantSpot.position.set(0.15, 4.4, 0.9);
   pendantSpot.target.position.set(0, 0, 0.2);
-  pendantSpot.castShadow = true;
+  pendantSpot.castShadow = false; // v4.2.1: sun is the only shadow light
   pendantSpot.shadow.mapSize.set(1024, 1024);
   pendantSpot.shadow.bias = -0.0004; pendantSpot.shadow.normalBias = 0.06;
   scene.add(pendantSpot); scene.add(pendantSpot.target);
   var flameLight = new THREE.PointLight(0x4a8cff, 0, 7, 2);
   flameLight.position.set(0, 0.55, -0.38); scene.add(flameLight);
   var moonLight = new THREE.DirectionalLight(0x8fb8e8, 0.32);
-  moonLight.position.set(-4, 3.4, 1.5); scene.add(moonLight);
+  moonLight.position.set(-4, 3.4, 1.5); // v4.2.1: not added — every light
+  // in the scene taxes every material's shader on a phone GPU; hemi+fill
+  // already carry the cool tone. Kept as an object for intensity blending.
   // dust motes drifting in the pendant shaft
-  var DUST_N = 130, dustPos = new Float32Array(DUST_N * 3), dustSeed = [];
+  var DUST_N = 60, dustPos = new Float32Array(DUST_N * 3), dustSeed = [];
   for (var di = 0; di < DUST_N; di++) {
     dustPos[di*3] = (Math.random()-0.5) * 3.4;
     dustPos[di*3+1] = Math.random() * 3.4;
@@ -325,6 +327,7 @@
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
+    if (window.CVK_POST && window.CVK_POST.resize) window.CVK_POST.resize();
     camera.aspect = w / h;
     camera.fov = camera.aspect < 0.8 ? 56 : 44;
     camera.updateProjectionMatrix();
@@ -338,7 +341,8 @@
   var _detailMaps = null;
   function detailMaps() {
     if (_detailMaps) return _detailMaps;
-    var S = 512, grid = [], seed = 1234567;
+    var S = (typeof IS_TOUCH_DEV !== 'undefined' && IS_TOUCH_DEV) ? 256 : 512,
+      grid = [], seed = 1234567;
     function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
     var layers = [4, 8, 16, 32, 64].map(function(n){
       var g = []; for (var i = 0; i < n * n; i++) g.push(rnd()); return { n: n, g: g };
@@ -366,7 +370,7 @@
       }
       g.putImageData(img, 0, 0);
       var t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
       return t;
     }
     var normal = makeTex(function(x, y) {
@@ -380,13 +384,18 @@
     _detailMaps = { normal: normal, rough: rough, ao: ao };
     return _detailMaps;
   }
+  var _matCache = {};
   function mat(color, rough, metal) {
+    var key = color + '|' + (rough == null ? 0.8 : rough) + '|' + (metal || 0);
+    if (_matCache[key]) return _matCache[key];
     var d = detailMaps();
-    return new THREE.MeshStandardMaterial({ color: col(color),
+    var m = new THREE.MeshStandardMaterial({ color: col(color),
       roughness: rough == null ? 0.8 : rough, metalness: metal || 0,
       normalMap: d.normal, normalScale: new THREE.Vector2(0.35, 0.35),
-      roughnessMap: d.rough,
+      roughnessMap: IS_TOUCH_DEV ? null : d.rough,
       envMapIntensity: 0.4 });
+    _matCache[key] = m;
+    return m;
   }
   function mesh(geo, material, x, y, z, parent) {
     var m = new THREE.Mesh(geo, material);
@@ -406,13 +415,22 @@
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   }
 
+  var IS_TOUCH_DEV = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   function canvasTexture(w, h, draw, rx, ry) {
-    var c = document.createElement('canvas'); c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
+    // v4.1: cap texture resolution on phones (512) — 1024 uploads were
+    // part of the fridge-freeze jank on weaker GPUs.
+    var scale = (IS_TOUCH_DEV && w > 512) ? 512 / w : 1;
+    var c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    var g = c.getContext('2d');
+    if (scale !== 1) g.scale(scale, scale);
+    draw(g, w, h);
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(rx || 1, ry || 1);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = IS_TOUCH_DEV ? 4 : 8;
+    tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     return tex;
   }
   var tileTex = canvasTexture(512, 512, function (g) {
@@ -1036,24 +1054,36 @@
         g.beginPath(); g.ellipse(Math.random()*w, Math.random()*h, 2.6, 1.5, Math.random()*3, 0, 7); g.fill(); }
     },1,1);
   }
+  function physMat(params) {
+    // Touch GPUs: MeshPhysicalMaterial (clearcoat/sheen/thickness) is a
+    // much heavier shader; Standard with same maps reads near-identical.
+    if (!IS_TOUCH_DEV) return new THREE.MeshPhysicalMaterial(params);
+    var q = {};
+    Object.keys(params).forEach(function (k) {
+      if (['clearcoat','clearcoatRoughness','sheen','sheenColor',
+           'sheenRoughness','thickness','attenuationColor',
+           'attenuationDistance'].indexOf(k) < 0) q[k] = params[k];
+    });
+    return new THREE.MeshStandardMaterial(q);
+  }
   function matsFor(def){
     if (!def._mats){
       def._mats = {
-        skin: new THREE.MeshPhysicalMaterial({ map: skinTextureFor(def), roughness: def.rough,
+        skin: physMat({ map: skinTextureFor(def), roughness: def.rough,
           side: THREE.DoubleSide, normalMap: detailMaps().normal,
           normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: detailMaps().rough,
           clearcoat: def.rough < 0.4 ? 0.9 : 0.28, clearcoatRoughness: 0.22,
           sheen: 0.55, sheenColor: col(def.flesh), sheenRoughness: 0.6,
           thickness: 0.9, attenuationColor: col(def.juice), attenuationDistance: 1.4,
           envMapIntensity: 1.05 }),
-        flesh: new THREE.MeshPhysicalMaterial({ map: fleshTextureFor(def), roughness: 0.3,
+        flesh: physMat({ map: fleshTextureFor(def), roughness: 0.3,
           clearcoat: 0.55, clearcoatRoughness: 0.3,
           side: THREE.DoubleSide, normalMap: detailMaps().normal,
           normalScale: new THREE.Vector2(0.3, 0.3),
           sheen: 0.8, sheenColor: col(def.flesh), sheenRoughness: 0.5,
           thickness: 1.6, attenuationColor: col(def.juice), attenuationDistance: 0.7,
           emissive: col(def.juice), emissiveIntensity: 0.03, envMapIntensity: 0.8 }),
-        juice: new THREE.MeshPhysicalMaterial({ color: col(def.juice), roughness: 0.05,
+        juice: physMat({ color: col(def.juice), roughness: 0.05,
           clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3,
           transparent: true, opacity: 0.97, emissive: col(def.juice), emissiveIntensity: 0.16 }),
         lid: mat(def.lid, 0.8)
@@ -1081,6 +1111,7 @@
   var spotGeo = new THREE.SphereGeometry(0.036, 10, 8);
   var spotMat = mat(0x7d5527, 0.95);
   function addSpots(inner, side, vert) {
+    if (IS_TOUCH_DEV) return; // v4.2.2 perf: skin texture has the speckles
     SPOTS.forEach(function (s) {
       // region test against the AIMED planes, position warped with skin
       if (side !== 0 && Math.sign(s.x - SLICE.x) !== side) return;
@@ -1098,9 +1129,9 @@
   }
 
   /* ---- facial fragments: each feature belongs to exactly one region ---- */
-  var eyeWhiteMat = new THREE.MeshPhysicalMaterial({ color: col(0xf2ead9), roughness: 0.12,
+  var eyeWhiteMat = physMat({ color: col(0xf2ead9), roughness: 0.12,
     clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 1.1 });
-  var pupilMat = new THREE.MeshPhysicalMaterial({ color: col(0x120a06), roughness: 0.05,
+  var pupilMat = physMat({ color: col(0x120a06), roughness: 0.05,
     clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
   var irisTex = canvasTexture(128, 128, function (g, w, h) {
     var rg = g.createRadialGradient(64, 64, 8, 64, 64, 62);
@@ -1113,7 +1144,7 @@
       g.moveTo(64 + Math.cos(a) * 16, 64 + Math.sin(a) * 16);
       g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); g.stroke(); }
   }, 1, 1);
-  var irisMat = new THREE.MeshPhysicalMaterial({ map: irisTex, roughness: 0.08,
+  var irisMat = physMat({ map: irisTex, roughness: 0.08,
     clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.3 });
   var browMat = mat(0x2e1a08, 0.92);
   var EYE_X = 0.32, EYE_Y = 0.20;
@@ -1129,7 +1160,8 @@
     iris.scale.set(CUR.rig.pupil, CUR.rig.pupil * 1.16, 1); iris.castShadow = false;
     var p = mesh(new THREE.SphereGeometry(0.076, 20, 14), pupilMat, 0, 0, 0, pupil);
     p.scale.set(CUR.rig.pupil, CUR.rig.pupil * 1.16, 0.5); p.castShadow = false;
-    [[0.03, 0.038, 0.028], [-0.028, -0.033, 0.015]].forEach(function (hl) {
+    (IS_TOUCH_DEV ? [[0.03, 0.038, 0.028]]
+      : [[0.03, 0.038, 0.028], [-0.028, -0.033, 0.015]]).forEach(function (hl) {
       var h = mesh(new THREE.SphereGeometry(hl[2], 10, 8),
         new THREE.MeshBasicMaterial({ color: col(0xffffff) }), hl[0], hl[1], 0.036, pupil);
       h.castShadow = h.receiveShadow = false;
@@ -1138,7 +1170,7 @@
       matsFor(CUR).lid, 0, 0.033, 0.01, eye);
     lid.scale.set(0.95, 1.06, 0.5); lid.rotation.x = -0.92; lid.castShadow = false;
     var bead = mesh(new THREE.SphereGeometry(0.052, 14, 10),
-      new THREE.MeshPhysicalMaterial({ color: col(0xa8d4e8), roughness: 0.03, clearcoat: 1, envMapIntensity: 1.6, transparent: true, opacity: 0.9 }),
+      physMat({ color: col(0xa8d4e8), roughness: 0.03, clearcoat: 1, envMapIntensity: 1.6, transparent: true, opacity: 0.9 }),
       side * 0.08, -0.135 * CUR.rig.eyeH, 0.062, eye);
     bead.scale.set(1.15 * CUR.rig.tearSize, 0.5 * CUR.rig.tearSize, 0.55); bead.castShadow = false;
     return { side: side, group: eye, pupil: pupil, lid: lid, bead: bead,
@@ -1476,7 +1508,7 @@
       g.fillRect(Math.random() * w, Math.random() * h, 1.4, 1.4);
     g.globalAlpha = 1;
   }, 2, 2);
-  var skinMatHand = new THREE.MeshPhysicalMaterial({ map: handSkinTex,
+  var skinMatHand = physMat({ map: handSkinTex,
     roughness: 0.58, normalMap: detailMaps().normal,
     normalScale: new THREE.Vector2(0.4, 0.4),
     roughnessMap: detailMaps().rough,
@@ -1503,88 +1535,101 @@
     joint.name = name || 'finger-segment';
     return m;
   }
+  /* v4.1 HAND REBUILD — user: "looks like a fist, no way I would call
+     that a hand". Old hand had fingers pre-curled in geometry around a
+     huge palm blob, so every pose read as a fist. New hand: real jointed
+     finger chains (3 phalanges each, straight when open), separated
+     fingers with gaps, opposing thumb, elongated palm, visible nails.
+     Local axes: x = across knuckles (thumb side -x), z = finger
+     direction when open, y = back of hand. Curl rotates each joint
+     about x so fingertips sweep down (-y) and under (-z): a real grip. */
   function makeGripHand(name) {
     var hand = new THREE.Group(); hand.name = name || 'right-hand';
-    // palm: broad rounded back-of-hand + thenar (thumb) mound + heel
-    var palm = mesh(new THREE.SphereGeometry(0.2, 26, 20), skinMatHand, 0.01, 0.01, -0.145, hand);
-    palm.scale.set(1.28, 1.02, 0.62); palm.name = 'palm';
-    var thenar = mesh(new THREE.SphereGeometry(0.115, 20, 14), skinMatHand, -0.145, -0.07, -0.055, hand);
-    thenar.scale.set(0.95, 1.25, 0.8); thenar.rotation.z = 0.5;
-    var heel = mesh(new THREE.SphereGeometry(0.13, 20, 14), skinMatHand, 0.16, -0.09, -0.1, hand);
-    heel.scale.set(1.1, 0.9, 0.7);
-    var nailMat = mat(0xf6cdb8, 0.45);
-    // four fingers, each THREE jointed segments curling round the handle
-    // (local +x = along handle, -y = curl direction, +z = toward camera)
-    var fingerData = [ // x along handle, length factor, radius
-      [-0.17, 0.94, 0.047], [-0.057, 1.08, 0.049],
-      [0.057, 1.0, 0.047], [0.165, 0.8, 0.042]
+    var nailMat = new THREE.MeshStandardMaterial({ color: col(0xf3d9c8),
+      roughness: 0.35, envMapIntensity: 0.6 });
+    var creaseMat = new THREE.MeshStandardMaterial({ color: col(0x9a6a4e),
+      roughness: 0.8 });
+    // palm: elongated, tapered — clearly longer than wide, not a ball
+    var palm = mesh(new THREE.SphereGeometry(0.2, 26, 20), skinMatHand, 0, 0, -0.1, hand);
+    palm.scale.set(0.92, 0.42, 1.18); palm.name = 'palm';
+    var palmBack = mesh(new THREE.SphereGeometry(0.19, 24, 16), skinMatHand, 0, 0.035, -0.08, hand);
+    palmBack.scale.set(0.88, 0.36, 1.05); palmBack.name = 'back-of-hand';
+    // thenar (thumb mound) + hypothenar heel, low and to the sides
+    var thenar = mesh(new THREE.SphereGeometry(0.1, 18, 12), skinMatHand, -0.13, -0.01, -0.02, hand);
+    thenar.scale.set(0.75, 0.62, 1.35); thenar.rotation.y = 0.35; thenar.name = 'thenar';
+    var heel = mesh(new THREE.SphereGeometry(0.09, 16, 12), skinMatHand, 0.13, -0.015, -0.16, hand);
+    heel.scale.set(0.7, 0.55, 1.2); heel.name = 'heel';
+    // wrist: narrow, skin, leads into forearm
+    var wristMound = mesh(new THREE.SphereGeometry(0.105, 18, 12), skinMatHand, 0, 0, -0.33, hand);
+    wristMound.scale.set(0.95, 0.62, 0.9); wristMound.name = 'wrist';
+    // knuckle row bar so finger bases read as a row, not merged blob
+    var knuckleBar = mesh(new THREE.SphereGeometry(0.16, 20, 12), skinMatHand, 0, 0.01, 0.1, hand);
+    knuckleBar.scale.set(1.12, 0.42, 0.55); knuckleBar.name = 'knuckle-row';
+
+    function phalanx(parent, len, r, isTip) {
+      // one finger segment extending +z from its joint group
+      var seg = mesh(new THREE.CylinderGeometry(r * 0.88, r, len, 14),
+        skinMatHand, 0, 0, len / 2, parent);
+      seg.rotation.x = Math.PI / 2; seg.name = 'finger-segment';
+      var jointBall = mesh(new THREE.SphereGeometry(r * 1.02, 14, 10),
+        skinMatHand, 0, 0, 0, parent);
+      jointBall.scale.set(1, 0.92, 1); jointBall.name = 'knuckle';
+      if (isTip) {
+        var tip = mesh(new THREE.SphereGeometry(r * 0.92, 14, 10),
+          skinMatHand, 0, -r * 0.12, len, parent);
+        tip.scale.set(0.92, 0.9, 1.15); tip.name = 'fingertip';
+        // nail: flat oval on top of the fingertip, clearly visible
+        var nail = mesh(new THREE.SphereGeometry(r * 0.78, 14, 10), nailMat,
+          0, r * 0.72, len - r * 0.55, parent);
+        nail.scale.set(0.82, 0.32, 1.25); nail.rotation.x = -0.18;
+        nail.castShadow = false; nail.name = 'nail';
+      } else {
+        // crease ring at the joint
+        var crease = mesh(new THREE.TorusGeometry(r * 0.94, r * 0.16, 8, 16),
+          creaseMat, 0, 0, len * 0.96, parent);
+        crease.castShadow = false; crease.name = 'finger-crease';
+      }
+      var next = new THREE.Group(); next.position.set(0, 0, len);
+      parent.add(next);
+      return next;
+    }
+    // four separated fingers: index, middle, ring, pinky (thumb side -x)
+    var fingerData = [ // x, total length, radius, base z (knuckle arc)
+      [-0.135, 0.34, 0.037, 0.115],
+      [-0.045, 0.385, 0.039, 0.135],
+      [ 0.045, 0.36, 0.037, 0.125],
+      [ 0.13,  0.27, 0.032, 0.1]
     ];
     var fingers = [];
     fingerData.forEach(function (fd, i) {
-      var f = new THREE.Group();
-      f.name = 'finger-' + i;
-      f.position.set(fd[0], 0.105, -0.015);
-      hand.add(f); fingers.push(f);
+      var base = new THREE.Group(); base.name = 'finger-' + i;
+      base.position.set(fd[0], 0.005, fd[3]);
+      hand.add(base);
       var L = fd[1], r = fd[2];
-      var p0 = new THREE.Vector3(0, 0.01, -0.03);
-      var p1 = new THREE.Vector3(0, -0.085 * L, 0.085);   // proximal, over handle front
-      var p2 = new THREE.Vector3(0, -0.185 * L, 0.1);     // middle, down the front
-      var p3 = new THREE.Vector3(0, -0.245 * L, 0.005);   // fingertip tucking under
-      limbSeg(p0, p1, r, skinMatHand, f);
-      limbSeg(p1, p2, r * 0.92, skinMatHand, f);
-      limbSeg(p2, p3, r * 0.82, skinMatHand, f);
-      var knuckle = mesh(new THREE.SphereGeometry(r * 1.14, 14, 10), skinMatHand, 0, 0.015, 0.01, f);
-      knuckle.scale.set(1, 0.82, 1); knuckle.name = 'knuckle';
-      [p1, p2].forEach(function (jp) { // mid/distal knuckle bumps
-        var kb = mesh(new THREE.SphereGeometry(r * 1.02, 12, 9), skinMatHand,
-          jp.x, jp.y, jp.z + r * 0.35, f);
-        kb.scale.set(0.95, 0.8, 0.8); kb.name = 'knuckle'; kb.castShadow = false;
-      });
-      var tipPad = mesh(new THREE.SphereGeometry(r * 0.8, 12, 9), skinMatHand,
-        p3.x, p3.y, p3.z, f);
-      tipPad.scale.set(0.9, 1.05, 0.9); tipPad.name = 'fingertip';
-      var nail = mesh(new THREE.SphereGeometry(r * 0.62, 12, 8), nailMat,
-        0, p2.y - 0.035 * L, p2.z + 0.032, f);
-      nail.scale.set(0.85, 1.15, 0.38); nail.rotation.x = 0.5; nail.castShadow = false; nail.name = 'nail';
-      f.rotation.z = (i - 1.5) * 0.035; // slight natural fan
+      var j1 = phalanx(base, L * 0.42, r, false);
+      var j2 = phalanx(j1, L * 0.33, r * 0.9, false);
+      phalanx(j2, L * 0.25, r * 0.8, true);
+      fingers.push({ base: base, j1: j1, j2: j2, x: fd[0] });
     });
-    // thumb: THREE segments opposing the fingers, diagonal across the
-    // handle front, with knuckle + nail
-    var thumb = new THREE.Group(); thumb.name = 'thumb';
-    thumb.position.set(-0.21, -0.05, 0.0); hand.add(thumb);
-    limbSeg(new THREE.Vector3(0, 0, -0.02), new THREE.Vector3(0.1, 0.07, 0.07), 0.058, skinMatHand, thumb, 'thumb-segment');
-    limbSeg(new THREE.Vector3(0.1, 0.07, 0.07), new THREE.Vector3(0.2, 0.125, 0.105), 0.05, skinMatHand, thumb, 'thumb-segment');
-    limbSeg(new THREE.Vector3(0.2, 0.125, 0.105), new THREE.Vector3(0.285, 0.16, 0.115), 0.043, skinMatHand, thumb, 'thumb-segment');
-    var tknuckle = mesh(new THREE.SphereGeometry(0.055, 14, 10), skinMatHand, 0.1, 0.075, 0.09, thumb);
-    tknuckle.scale.set(1, 0.85, 0.9); tknuckle.name = 'knuckle';
-    var tnail = mesh(new THREE.SphereGeometry(0.034, 12, 8), nailMat, 0.27, 0.17, 0.15, thumb);
-    tnail.scale.set(1.15, 0.85, 0.38); tnail.rotation.z = 0.45; tnail.castShadow = false; tnail.name = 'nail';
-    // finger-base pads + palm back plate + wrist mound: reads as a
-    // shaped hand, not a glove
-    fingerData.forEach(function (fd) {
-      var pad = mesh(new THREE.SphereGeometry(0.058, 14, 10), skinMatHand,
-        fd[0], 0.085, -0.075, hand);
-      pad.scale.set(0.95, 1.15, 0.75); pad.name = 'finger-base-pad';
-    });
-    var backPlate = mesh(new THREE.SphereGeometry(0.19, 24, 16), skinMatHand,
-      0.01, 0.03, -0.185, hand);
-    backPlate.scale.set(1.22, 0.95, 0.5); backPlate.name = 'back-plate';
-    palm.name = 'palm'; thenar.name = 'thenar'; heel.name = 'heel';
-    var wristMound = mesh(new THREE.SphereGeometry(0.11, 18, 12), skinMatHand,
-      0.27, -0.05, -0.1, hand);
-    wristMound.scale.set(1.15, 0.9, 0.8); wristMound.name = 'wrist';
+    // thumb: 2 phalanges + metacarpal, opposing, angled across palm front
+    var thumbBase = new THREE.Group(); thumbBase.name = 'thumb';
+    thumbBase.position.set(-0.16, -0.02, -0.06);
+    thumbBase.rotation.y = 0.72; // points forward-left when open
+    hand.add(thumbBase);
+    var tj1 = phalanx(thumbBase, 0.15, 0.046, false);
+    var tj2 = phalanx(tj1, 0.125, 0.041, false);
+    phalanx(tj2, 0.1, 0.036, true);
+    var thumb = { base: thumbBase, j1: tj1, j2: tj2 };
+
     hand.userData.fingers = fingers;
     hand.userData.thumb = thumb;
     hand.userData.grip = 0.3;
-    /* NAMED BLENDED POSE SYSTEM: per-finger curl + thumb + spread
-       targets, smoothly blended every frame with idle micro-motion
-       (breathing sway + finger micro-curl), never frozen/robotic. */
     hand.userData.poseName = 'idle';
     hand.userData.poseHistory = ['idle'];
     hand.userData.curl = [0.3, 0.3, 0.3, 0.3];
     hand.userData.curlTarget = [0.3, 0.3, 0.3, 0.3];
     hand.userData.thumbCurl = 0.3; hand.userData.thumbTarget = 0.3;
-    hand.userData.spread = 0.035; hand.userData.spreadTarget = 0.035;
+    hand.userData.spread = 0.06; hand.userData.spreadTarget = 0.06;
     hand.userData.setPose = function (poseName, curl, thumbCurl, spread) {
       if (hand.userData.poseName !== poseName) {
         hand.userData.poseName = poseName;
@@ -1594,45 +1639,52 @@
       }
       for (var i = 0; i < 4; i++)
         hand.userData.curlTarget[i] = clamp(
-          (Array.isArray(curl) ? curl[i] : curl) + (i === 3 ? 0.08 : 0), 0, 1);
+          (Array.isArray(curl) ? curl[i] : curl) + (i === 3 ? 0.06 : 0), 0, 1);
       hand.userData.thumbTarget = clamp(thumbCurl, 0, 1);
       hand.userData.spreadTarget = spread;
       hand.userData.grip = hand.userData.curlTarget[1];
     };
-    hand.userData.setGrip = function (g) { // legacy scalar -> pose curl
+    hand.userData.setGrip = function (g) {
       hand.userData.setPose(hand.userData.poseName, g,
-        0.25 + g * 0.65, hand.userData.spreadTarget);
+        0.2 + g * 0.7, hand.userData.spreadTarget);
     };
     hand.userData.updatePose = function (dt, t, phase) {
-      var k = 1 - Math.exp(-9 * dt);
+      var u = hand.userData;
+      var k = 1 - Math.exp(-7.5 * dt); // smooth, frame-rate independent
+      u.thumbCurl += (u.thumbTarget - u.thumbCurl) * k;
+      u.spread += (u.spreadTarget - u.spread) * k;
       fingers.forEach(function (f, i) {
-        var u = hand.userData;
         u.curl[i] += (u.curlTarget[i] - u.curl[i]) * k;
-        var micro = Math.sin(t * 2.1 + phase + i * 1.37) * 0.018;
-        f.rotation.x = -(1 - u.curl[i]) * (0.62 - i * 0.04) + micro;
-        f.rotation.z = (i - 1.5) * u.spread +
-          Math.sin(t * 1.7 + phase + i) * 0.006;
+        var c = u.curl[i];
+        var micro = Math.sin(t * 1.9 + phase + i * 1.37) * 0.012;
+        // joint angles: base curls most, tip follows — natural grip arc.
+        // Open (c=0): fingers straight + slightly arched up. Closed
+        // (c=1): full wrap, fingertips tucked under, still separated.
+        f.base.rotation.x = -0.06 + c * 1.28 + micro;
+        f.j1.rotation.x = c * 1.42;
+        f.j2.rotation.x = c * 1.05;
+        f.base.rotation.y = (i - 1.5) * u.spread +
+          Math.sin(t * 1.5 + phase + i) * 0.005;
       });
-      var u2 = hand.userData;
-      u2.thumbCurl += (u2.thumbTarget - u2.thumbCurl) * k;
-      u2.spread += (u2.spreadTarget - u2.spread) * k;
-      thumb.rotation.x = -(1 - u2.thumbCurl) * 0.42 +
-        Math.sin(t * 1.9 + phase) * 0.012;
-      thumb.rotation.z = -0.12 + u2.thumbCurl * 0.2;
-      var g = u2.curl[1];
-      palm.scale.set(1.28 - g * 0.05, 1.02 + Math.sin(t * 1.6 + phase) * 0.008,
-        0.62 + g * 0.05);
+      var tc = u.thumbCurl;
+      thumb.base.rotation.y = 0.72 - tc * 0.95; // swings across fingers
+      thumb.base.rotation.x = -0.05 + tc * 0.55;
+      thumb.j1.rotation.x = tc * 0.85;
+      thumb.j2.rotation.x = tc * 0.7;
+      var g = u.curl[1];
+      palm.scale.set(0.92 - g * 0.03,
+        0.42 + Math.sin(t * 1.6 + phase) * 0.006, 1.18);
     };
     hand.userData.setGrip(0.3);
-    hand.userData.wristLocal = new THREE.Vector3(0.3, -0.05, -0.1);
+    hand.userData.wristLocal = new THREE.Vector3(0, 0, -0.38);
     scene.add(hand);
     return hand;
   }
   function makeForearm(name) {
     var g = new THREE.Group(); g.name = name || 'right-forearm'; scene.add(g);
-    var arm = mesh(new THREE.CylinderGeometry(0.072, 0.108, 1, 20), sleeveMat, 0, 0, 0, g);
-    var cuff = mesh(new THREE.CylinderGeometry(0.1, 0.112, 0.14, 20), cuffMat, 0, 0, 0, g);
-    var wrist = mesh(new THREE.SphereGeometry(0.088, 18, 14), skinMatHand, 0, 0, 0, g);
+    var arm = mesh(new THREE.CylinderGeometry(0.058, 0.082, 1, 20), sleeveMat, 0, 0, 0, g);
+    var cuff = mesh(new THREE.CylinderGeometry(0.078, 0.086, 0.12, 20), cuffMat, 0, 0, 0, g);
+    var wrist = mesh(new THREE.SphereGeometry(0.072, 18, 14), skinMatHand, 0, 0, 0, g);
     wrist.scale.set(1.05, 0.92, 0.95);
     return { group: g, arm: arm, cuff: cuff, wrist: wrist };
   }
@@ -1646,43 +1698,43 @@
     fa.arm.position.copy(wristPos).addScaledVector(_fd, len / 2);
     fa.arm.quaternion.copy(_fq);
     fa.arm.scale.set(1, len, 1);
-    fa.cuff.position.copy(wristPos).addScaledVector(_fd, 0.12);
+    fa.cuff.position.copy(wristPos).addScaledVector(_fd, 0.3);
     fa.cuff.quaternion.copy(_fq);
     fa.wrist.position.copy(wristPos).addScaledVector(_fd, -0.02);
   }
   var rightHand = makeGripHand();
   var RIGHT_REST_POS = new THREE.Vector3(1.05, 0.34, 2.02);
-  var RIGHT_REST_QUAT = quatFromXZ(new THREE.Vector3(0.45, -0.1, 0.89),
-                                   new THREE.Vector3(0, 1, 0.15));
+  var RIGHT_REST_QUAT = quatFromXZ(new THREE.Vector3(1, 0, 0.3),
+                                   new THREE.Vector3(0.1, -0.45, -1)); // fingers fwd-down
   var HAND_OFFSCREEN = new THREE.Vector3(2.1, 0.2, 3.2);
-  rightHand.scale.setScalar(0.88);
+  rightHand.scale.setScalar(1.02);
   rightHand.position.copy(RIGHT_REST_POS);
   rightHand.quaternion.copy(RIGHT_REST_QUAT);
   var rightForearm = makeForearm();
   /* Left bowl hand: same jointed hand, mirrored. Hidden until Sequence C
      (the user removed the idle left hand in Phase 1.1; it now has a job). */
   var leftHand = makeGripHand('left-hand');
-  leftHand.scale.set(-0.96, 0.96, 0.96); // mirror
+  leftHand.scale.set(-1.02, 1.02, 1.02); // mirror
   leftHand.visible = false;
   var leftForearm = makeForearm('left-forearm');
   leftForearm.group.visible = false;
-  var HAND_GRAB_QUAT = quatFromXZ(new THREE.Vector3(1, 0, 0.12),
-                                  new THREE.Vector3(0, 1, 0)); // palm-down grab
-  var HAND_FRIDGE_QUAT = quatFromXZ(new THREE.Vector3(1, -0.12, 0),
-                                    new THREE.Vector3(0, 0.25, 1)); // reach-in grab
+  var HAND_GRAB_QUAT = quatFromXZ(new THREE.Vector3(0.85, 0.35, 0.2),
+                                  new THREE.Vector3(-0.45, -0.85, -0.25)); // fingers down over front of piece
+  var HAND_FRIDGE_QUAT = quatFromXZ(new THREE.Vector3(0.3, 1, 0.15),
+                                    new THREE.Vector3(-1, 0.18, -0.3)); // reach from right, fingers spread across front
   /* Named pose library (curl per finger, thumb, spread). The driver
      in updateGrip() picks/blends these per interaction; grab/carry
      curl is sized by ingredient, knifeGrip tightens through the cut. */
   var HAND_POSES = {
     idle:       { curl: [0.30, 0.30, 0.32, 0.36], thumb: 0.35, spread: 0.05 },
-    fridgeReach:{ curl: [0.14, 0.14, 0.16, 0.20], thumb: 0.20, spread: 0.10 },
+    fridgeReach:{ curl: [0.08, 0.08, 0.10, 0.14], thumb: 0.12, spread: 0.16 },
     grab:       { curl: [0.72, 0.74, 0.74, 0.78], thumb: 0.82, spread: 0.03 },
     carry:      { curl: [0.70, 0.72, 0.72, 0.76], thumb: 0.78, spread: 0.03 },
-    knifeGrip:  { curl: [0.84, 0.86, 0.86, 0.90], thumb: 0.88, spread: 0.02 },
-    bowlHold:   { curl: [0.62, 0.58, 0.55, 0.60], thumb: 0.70, spread: 0.07 },
-    catchReady: { curl: [0.20, 0.20, 0.22, 0.26], thumb: 0.25, spread: 0.11 },
+    knifeGrip:  { curl: [0.78, 0.80, 0.80, 0.84], thumb: 0.82, spread: 0.045 },
+    bowlHold:   { curl: [0.55, 0.52, 0.50, 0.55], thumb: 0.62, spread: 0.09 },
+    catchReady: { curl: [0.14, 0.14, 0.16, 0.20], thumb: 0.18, spread: 0.17 },
     catch:      { curl: [0.88, 0.90, 0.90, 0.92], thumb: 0.82, spread: 0.03 },
-    release:    { curl: [0.12, 0.12, 0.14, 0.18], thumb: 0.16, spread: 0.12 },
+    release:    { curl: [0.06, 0.06, 0.08, 0.12], thumb: 0.10, spread: 0.18 },
     potAdd:     { curl: [0.82, 0.84, 0.84, 0.88], thumb: 0.80, spread: 0.04 }
   };
   var grabCurlByIngredient = {}; // measured grab sizing (test hook)
@@ -1988,6 +2040,7 @@
     }
   }
   function burstTearsFromEyes(pieces, count, power) {
+    count = qCount(count, 1); // v4.2.2 fewer tear meshes on Low (draw calls)
     pieces.forEach(function (piece) {
       piece.eyes.forEach(function (e) {
         e.group.getWorldPosition(_v);
@@ -2473,7 +2526,7 @@
         g.beginPath(); g.moveTo(x, h*0.52); g.lineTo(x+16, h*0.62); g.lineTo(x+32, h*0.52); g.stroke();
       }
     }, 1, 1);
-    var bodyMat = new THREE.MeshPhysicalMaterial({ map: bowlTex, roughness: 0.28,
+    var bodyMat = physMat({ map: bowlTex, roughness: 0.28,
       clearcoat: 0.7, clearcoatRoughness: 0.25, side: THREE.DoubleSide, envMapIntensity: 0.9 });
     mats.push({ m: bodyMat, base: 1 });
     var body = mesh(new THREE.SphereGeometry(radius, 36, 20, 0, Math.PI * 2,
@@ -2531,64 +2584,67 @@
   var FRIDGE_POTATO = new THREE.Vector3(FRIDGE_X, 1.7, -0.02); // on middle shelf
   var fridgeDoor = null, fridgeLight = null, fridgeLampMat = null,
       fridgeBackMat = null, fridgeHit = null, doorHit = null, fridgeHandleGlow = null;
+  var fridgeDecor = null, fridgeDoorDecor = null, fridgeShelfDecor = null; // v4.2.2 hidden on Low in A
   (function buildFridgeScene() {
+    fridgeDecor = new THREE.Group(); fridgeDecor.name = 'fridge-decor';
+    fridgeGroup.add(fridgeDecor);
     var wall = mesh(new THREE.PlaneGeometry(11, 8),
-      new THREE.MeshStandardMaterial({ map: tileTex, color: col(0x9fb4c0), roughness: 0.5, envMapIntensity: 0.6 }), 0, 1.9, -1.18, fridgeGroup);
+      new THREE.MeshStandardMaterial({ map: tileTex, color: col(0x9fb4c0), roughness: 0.5, envMapIntensity: 0.6 }), 0, 1.9, -1.18, fridgeDecor);
     wall.castShadow = false;
     // warm side glow panels + bunting across the top
     [-2.6, 2.6].forEach(function (x) {
-      var p = mesh(new THREE.PlaneGeometry(1.5, 8), mat(0x1d3a3e, 0.9), x, 1.9, -1.14, fridgeGroup);
+      var p = mesh(new THREE.PlaneGeometry(1.5, 8), mat(0x1d3a3e, 0.9), x, 1.9, -1.14, fridgeDecor);
       p.castShadow = false; p.material.transparent = true; p.material.opacity = 0.35;
     });
     var buntCols = [0x1d2126, 0x2a2f36, 0x1a2027, 0x232a31, 0x1d2126];
     for (var bi2 = 0; bi2 < 9; bi2++) {
       var tri = mesh(new THREE.ConeGeometry(0.17, 0.34, 3), mat(buntCols[bi2 % 5], 0.8),
-        -2.2 + bi2 * 0.55, 4.28 - Math.sin(bi2 / 8 * Math.PI) * 0.18, -1.0, fridgeGroup);
+        -2.2 + bi2 * 0.55, 4.28 - Math.sin(bi2 / 8 * Math.PI) * 0.18, -1.0, fridgeDecor);
       tri.rotation.z = Math.PI; tri.rotation.y = Math.PI / 2; tri.scale.z = 0.25;
       tri.castShadow = false;
     }
     // side cabinets + pendant lamp (depth layers around the fridge)
     [-2.75, 3.35].forEach(function(cx){
-      mesh(new THREE.BoxGeometry(1.5, 2.0, 0.4), mat(0x232a30, 0.55), cx, 3.3, -0.95, fridgeGroup);
-      mesh(new THREE.BoxGeometry(1.32, 1.8, 0.05), mat(0x2b333b, 0.5), cx, 3.3, -0.72, fridgeGroup)
+      mesh(new THREE.BoxGeometry(1.5, 2.0, 0.4), mat(0x232a30, 0.55), cx, 3.3, -0.95, fridgeDecor);
+      mesh(new THREE.BoxGeometry(1.32, 1.8, 0.05), mat(0x2b333b, 0.5), cx, 3.3, -0.72, fridgeDecor)
         .castShadow = false;
       var kb = mesh(new THREE.SphereGeometry(0.055, 12, 10), mat(0xb08a4a, 0.35, 0.8),
-        cx + (cx < 0 ? 0.52 : -0.52), 2.72, -0.66, fridgeGroup);
+        cx + (cx < 0 ? 0.52 : -0.52), 2.72, -0.66, fridgeDecor);
       kb.castShadow = false;
     });
-    mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 8), mat(0x333a44, 0.6), 0.28, 5.1, 1.6, fridgeGroup)
+    mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 8), mat(0x333a44, 0.6), 0.28, 5.1, 1.6, fridgeDecor)
       .castShadow = false;
     var fShade = mesh(new THREE.ConeGeometry(0.55, 0.52, 28, 1, true),
       new THREE.MeshStandardMaterial({ color: col(0x16191d), roughness: 0.4, metalness: 0.6,
-        side: THREE.DoubleSide, envMapIntensity: 0.9 }), 0.28, 4.42, 1.6, fridgeGroup);
+        side: THREE.DoubleSide, envMapIntensity: 0.9 }), 0.28, 4.42, 1.6, fridgeDecor);
     fShade.castShadow = false;
     var fBulb = mesh(new THREE.SphereGeometry(0.14, 16, 12),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.5, 1.3) }), 0.28, 4.22, 1.6, fridgeGroup);
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.5, 1.3) }), 0.28, 4.22, 1.6, fridgeDecor);
     fBulb.castShadow = false;
     var fShaft = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4.2, 24, 1, true),
       new THREE.MeshBasicMaterial({ color: col(0xffd9a0), transparent: true, opacity: 0.06,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     fShaft.position.set(0.28, 2.2, 1.6); fShaft.name = 'fx-shaft'; fShaft.renderOrder = 8;
-    fridgeGroup.add(fShaft);
+    fridgeDecor.add(fShaft);
     var rug = mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.03, 40), mat(0x3a2a30, 0.95),
-      0.28, -0.6, 2.2, fridgeGroup);
+      0.28, -0.6, 2.2, fridgeDecor);
     rug.scale.z = 0.55; rug.castShadow = false;
     var rugInner = mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.035, 40), mat(0x4a3a34, 0.95),
-      0.28, -0.6, 2.2, fridgeGroup);
+      0.28, -0.6, 2.2, fridgeDecor);
     rugInner.scale.z = 0.55; rugInner.castShadow = false;
     // counter the bowl sits on
     var counter = mesh(new THREE.BoxGeometry(9, 0.2, 4.6),
-      new THREE.MeshStandardMaterial({ map: counterTex, roughness: 0.6 }), 0, -0.72, 0.9, fridgeGroup);
+      new THREE.MeshStandardMaterial({ map: counterTex, roughness: 0.6 }), 0, -0.72, 0.9, fridgeDecor);
     counter.castShadow = false;
-    mesh(new THREE.BoxGeometry(9, 0.5, 0.12), mat(0x2e2014, 0.85), 0, -1.05, 3.12, fridgeGroup).castShadow = false;
+    mesh(new THREE.BoxGeometry(9, 0.5, 0.12), mat(0x2e2014, 0.85), 0, -1.05, 3.12, fridgeDecor).castShadow = false;
     // wall clock + picture at frame edges
-    var clockM = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 28), mat(0xd8cdb4, 0.6), 2.15, 3.55, -1.05, fridgeGroup);
+    var clockM = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 28), mat(0xd8cdb4, 0.6), 2.15, 3.55, -1.05, fridgeDecor);
     clockM.rotation.x = Math.PI / 2; clockM.castShadow = false;
-    var clockRim = mesh(new THREE.TorusGeometry(0.34, 0.045, 10, 32), mat(0x1c1f24, 0.5, 0.5), 2.15, 3.55, -1.0, fridgeGroup);
+    var clockRim = mesh(new THREE.TorusGeometry(0.34, 0.045, 10, 32), mat(0x1c1f24, 0.5, 0.5), 2.15, 3.55, -1.0, fridgeDecor);
     clockRim.castShadow = false;
     [[0, 0.16, 0.05, 0.3], [0.11, -0.02, 0.24, 0.05]].forEach(function (h) {
       var hand = mesh(new THREE.BoxGeometry(h[2], h[3], 0.02), mat(0x2b1a12, 0.6),
-        2.15 + h[0], 3.55 + h[1], -0.99, fridgeGroup);
+        2.15 + h[0], 3.55 + h[1], -0.99, fridgeDecor);
       hand.castShadow = false;
     });
     // fridge shell: mint retro body, warm cream interior
@@ -2637,36 +2693,39 @@
         transparent: true, opacity: 0.55 }), FRIDGE_X, -0.24, -0.02, fridgeGroup);
     crisper.castShadow = false;
     mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), chrome, FRIDGE_X, -0.08, 0.44, fridgeGroup).castShadow = false;
+    fridgeShelfDecor = new THREE.Group();
+    fridgeShelfDecor.name = 'fridge-decor-shelf';
+    fridgeGroup.add(fridgeShelfDecor);
     // decorative jars / carton / bottle (shapes only, NOT characters)
     function jar(x, y, z, r, h, bodyCol, lidCol) {
-      mesh(new THREE.CylinderGeometry(r, r * 0.94, h, 18), mat(bodyCol, 0.3), x, y + h / 2, z, fridgeGroup);
-      mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.07, 18), mat(lidCol, 0.45), x, y + h + 0.035, z, fridgeGroup);
+      mesh(new THREE.CylinderGeometry(r, r * 0.94, h, 18), mat(bodyCol, 0.3), x, y + h / 2, z, fridgeShelfDecor);
+      mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.07, 18), mat(lidCol, 0.45), x, y + h + 0.035, z, fridgeShelfDecor);
       var label = mesh(new THREE.CylinderGeometry(r * 1.01, r * 1.01, h * 0.42, 18, 1, true),
-        mat(0xcbbfa4, 0.8), x, y + h * 0.45, z, fridgeGroup);
+        mat(0xcbbfa4, 0.8), x, y + h * 0.45, z, fridgeShelfDecor);
       label.castShadow = false;
     }
     jar(FRIDGE_X - 0.78, 2.46, -0.12, 0.19, 0.5, 0x7d2a1e, 0x2a2a2e);
     jar(FRIDGE_X - 0.34, 2.46, -0.2, 0.16, 0.42, 0xa87c34, 0x2a2a2e);
     jar(FRIDGE_X + 0.88, 2.46, -0.22, 0.15, 0.38, 0x9a5a28, 0x2a2a2e);
     // milk carton (top shelf)
-    var carton = new THREE.Group(); carton.position.set(FRIDGE_X + 0.45, 2.46, -0.1); fridgeGroup.add(carton);
+    var carton = new THREE.Group(); carton.position.set(FRIDGE_X + 0.45, 2.46, -0.1); fridgeShelfDecor.add(carton);
     mesh(new THREE.BoxGeometry(0.36, 0.56, 0.36), mat(0xd8d2c2, 0.65), 0, 0.28, 0, carton);
     mesh(new THREE.BoxGeometry(0.37, 0.2, 0.37), mat(0x3a5a7d, 0.6), 0, 0.3, 0, carton).castShadow = false;
     var roof = mesh(new THREE.ConeGeometry(0.27, 0.2, 4), mat(0x3a5a7d, 0.6), 0, 0.66, 0, carton);
     roof.rotation.y = Math.PI / 4;
     // bottom shelf: bottle + jars + egg box
-    var bottle = new THREE.Group(); bottle.position.set(FRIDGE_X - 0.8, 0.06, -0.08); fridgeGroup.add(bottle);
+    var bottle = new THREE.Group(); bottle.position.set(FRIDGE_X - 0.8, 0.06, -0.08); fridgeShelfDecor.add(bottle);
     mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.62, 18), mat(0x5d7d8a, 0.18), 0, 0.31, 0, bottle);
     mesh(new THREE.CylinderGeometry(0.07, 0.13, 0.24, 14), mat(0x5d7d8a, 0.18), 0, 0.73, 0, bottle);
     mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.09, 14), mat(0x7d2a1e, 0.5), 0, 0.89, 0, bottle);
     jar(FRIDGE_X - 0.32, 0.06, -0.18, 0.17, 0.44, 0x4c3464, 0x2a2a2e);
     jar(FRIDGE_X + 0.78, 0.06, -0.14, 0.18, 0.48, 0x2c5a52, 0x2a2a2e);
     var eggBox = mesh(new THREE.BoxGeometry(0.62, 0.14, 0.42), mat(0xb8a888, 0.9),
-      FRIDGE_X + 0.28, 0.13, 0.05, fridgeGroup);
+      FRIDGE_X + 0.28, 0.13, 0.05, fridgeShelfDecor);
     eggBox.castShadow = false;
     for (var ei = 0; ei < 6; ei++) {
       var egg = mesh(new THREE.SphereGeometry(0.075, 12, 10), mat(0xe8e0cc, 0.5),
-        FRIDGE_X + 0.08 + (ei % 3) * 0.2, 0.24, -0.05 + Math.floor(ei / 3) * 0.2, fridgeGroup);
+        FRIDGE_X + 0.08 + (ei % 3) * 0.2, 0.24, -0.05 + Math.floor(ei / 3) * 0.2, fridgeShelfDecor);
       egg.scale.y = 1.25; egg.castShadow = false;
     }
     // little plate the potato stands/scoots on
@@ -2677,17 +2736,19 @@
       FRIDGE_X, 1.25, -0.02, fridgeGroup);
     plateRim.rotation.x = Math.PI / 2; plateRim.castShadow = false;
     // plant on top of the fridge
-    mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.26, 16), mat(0x6b4230, 0.8), FRIDGE_X - 0.85, 3.84, 0, fridgeGroup);
+    mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.26, 16), mat(0x6b4230, 0.8), FRIDGE_X - 0.85, 3.84, 0, fridgeDecor);
     for (var li = 0; li < 7; li++) {
       var leaf = mesh(new THREE.SphereGeometry(0.15, 10, 8), mat(0x2c5a34, 0.95),
         FRIDGE_X - 0.85 + Math.cos(li * 0.9) * 0.17, 4.08 + (li % 3) * 0.09,
-        Math.sin(li * 0.9) * 0.17, fridgeGroup);
+        Math.sin(li * 0.9) * 0.17, fridgeDecor);
       leaf.scale.set(0.55, 1.25, 0.55); leaf.rotation.z = Math.cos(li * 0.9) * 0.6;
       leaf.castShadow = false;
     }
     /* ---- the door: hinged on the left, swings toward the player ---- */
     fridgeDoor = new THREE.Group(); fridgeDoor.name = 'fridge-door';
     fridgeDoor.position.set(FRIDGE_X - 1.25, 1.53, 0.54); fridgeGroup.add(fridgeDoor);
+    fridgeDoorDecor = new THREE.Group(); fridgeDoorDecor.name = 'fridge-decor-door';
+    fridgeDoor.add(fridgeDoorDecor);
     var doorPanel = mesh(new THREE.BoxGeometry(2.5, 4.3, 0.15), new THREE.MeshStandardMaterial({ color: col(0x78838d), roughness: 0.4, metalness: 0.88, normalMap: detailMaps().normal, normalScale: new THREE.Vector2(0.08,0.08), envMapIntensity: 0.8 }),
       1.25, 0, 0, fridgeDoor);
     doorPanel.name = 'fridge-door-panel';
@@ -2695,10 +2756,10 @@
     // freezer groove + badge + handle on the front
     mesh(new THREE.BoxGeometry(2.34, 0.045, 0.03), mintDark, 1.25, 1.02, 0.085, fridgeDoor).castShadow = false;
     var badge = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 24), mat(0xb08a4a, 0.35, 0.8),
-      0.42, 1.62, 0.09, fridgeDoor);
+      0.42, 1.62, 0.09, fridgeDoorDecor);
     badge.rotation.x = Math.PI / 2; badge.castShadow = false;
     var badgeDot = mesh(new THREE.SphereGeometry(0.085, 14, 10), mat(0x7d2a1e, 0.45),
-      0.42, 1.62, 0.12, fridgeDoor);
+      0.42, 1.62, 0.12, fridgeDoorDecor);
     badgeDot.scale.z = 0.5; badgeDot.castShadow = false;
     var handle = mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.25, 14), chrome,
       2.34, 0.3, 0.2, fridgeDoor);
@@ -2721,27 +2782,27 @@
     }, 1, 1);
     noteTex.wrapS = noteTex.wrapT = THREE.ClampToEdgeWrapping;
     var note = mesh(new THREE.PlaneGeometry(0.52, 0.65),
-      new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.85 }), 1.55, 0.62, 0.085, fridgeDoor);
+      new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.85 }), 1.55, 0.62, 0.085, fridgeDoorDecor);
     note.rotation.z = -0.06; note.castShadow = false;
     [[0.55, -0.5, 0x7d2a1e], [0.95, -0.85, 0xa87c34], [1.9, -0.35, 0x2c5a52],
      [1.55, 1.05, 0x8a5a6b], [0.7, 0.15, 0x3f6b3a]].forEach(function (mg) {
       var magnet = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.045, 16),
-        mat(mg[2], 0.4), mg[0], mg[1], 0.09, fridgeDoor);
+        mat(mg[2], 0.4), mg[0], mg[1], 0.09, fridgeDoorDecor);
       magnet.rotation.x = Math.PI / 2; magnet.castShadow = false;
     });
     // door pockets with tiny jars (seen when open)
     [1.15, 0.05, -1.05].forEach(function (y, pi3) {
       var pocket = mesh(new THREE.BoxGeometry(1.9, 0.34, 0.2),
         new THREE.MeshStandardMaterial({ color: col(0x8fb4b8), roughness: 0.22,
-          transparent: true, opacity: 0.6 }), 1.25, y, -0.22, fridgeDoor);
+          transparent: true, opacity: 0.6 }), 1.25, y, -0.22, fridgeDoorDecor);
       pocket.castShadow = false;
       for (var ji = 0; ji < 3; ji++) {
         var jj = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 14),
           mat([0x7d2a1e, 0xa87c34, 0x2c5a52][(ji + pi3) % 3], 0.35),
-          0.62 + ji * 0.62, y + 0.3, -0.22, fridgeDoor);
+          0.62 + ji * 0.62, y + 0.3, -0.22, fridgeDoorDecor);
         jj.castShadow = false;
         mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.05, 14), mat(0x2a2a2e, 0.45, 0.5),
-          0.62 + ji * 0.62, y + 0.47, -0.22, fridgeDoor).castShadow = false;
+          0.62 + ji * 0.62, y + 0.47, -0.22, fridgeDoorDecor).castShadow = false;
       }
     });
     // pulsing glow ring around the handle while the fridge is closed
@@ -2964,6 +3025,7 @@
   var fridgeDodgeCount = 0, fridgeDodgeCooldown = 0, fridgeHopT = -1;
   var fridgeHopFrom = new THREE.Vector3(), fridgeHopTo = new THREE.Vector3();
   var fridgeCatchT = -1, fridgeCatchFrom = new THREE.Vector3(), fridgeGasped = false;
+  var fridgeHandFrom = new THREE.Vector3(2.05, 0.1, 2.7);
   var toCutT = -1, toCutSwapped = false, placingT = -1;
   var collectCount = 0, collectIntroT = -1, collectDoneT = -1;
   var catchAnim = null, bowlBob = 0, collectVoiceTimer = 1, pendingCatch = false;
@@ -3161,7 +3223,8 @@
                     +p.group.position.z.toFixed(3)]; }
           if (d / dt > c.maxSpeed) c.maxSpeed = d / dt;
         }
-        c.prev[p.id] = p.group.position.clone();
+        if (!c.prev[p.id]) c.prev[p.id] = new THREE.Vector3();
+        c.prev[p.id].copy(p.group.position); // no per-step allocation
       });
     },
     snapshot: function () {
@@ -3274,7 +3337,9 @@
     [[-0.58, 1.7], [0.62, 1.7]],
     [[-0.6, 2.92], [0.62, 2.92], [-0.6, 1.7], [0.62, 1.7]]
   ];
+  var spawnedLevel = -1;
   function spawnWhole() { // spawn ALL level ingredients alive in the fridge
+    spawnedLevel = levelIndex;
     GameState.clearEntities();
     var items = levelDef().items;
     var slots = FRIDGE_SLOTS[items.length >= 4 ? 2 : items.length - 1];
@@ -3347,6 +3412,34 @@
   }
   var instructionEl = $('instruction');
   function setInstruction(text) { instructionEl.textContent = text; }
+  /* v4.2.2 subtitle bubble: every spoken line is shown as text too */
+  var subtitleTimer = null;
+  function showSubtitle(name, text, secs) {
+    var el = $('subtitle'); if (!el || !text) return;
+    el.innerHTML = '<b>' + name + ':</b> “' + text + '”';
+    el.classList.remove('hidden');
+    if (subtitleTimer) clearTimeout(subtitleTimer);
+    subtitleTimer = setTimeout(function () {
+      el.classList.add('hidden');
+    }, (secs || 3.6) * 1000);
+  }
+  window.__cvkShowSubtitle = showSubtitle;
+  function setOpenFridgeBtn(show) {
+    var b = $('btn-open-fridge');
+    if (b) b.classList.toggle('hidden', !show);
+  }
+  /* v4.2.2 perf-lite: on Low, Sequence A renders fridge+ingredients+
+     bowl only (background decor hidden). */
+  function applyPerfLite() {
+    if (!fridgeDecor) return;
+    var tier = window.CVK_POST && window.CVK_POST.qualityInfo
+      ? window.CVK_POST.qualityInfo().tier : 'medium';
+    var inA = state === 'fridgeClosed' || state === 'fridgeOpening' ||
+              state === 'fridgeOpen' || state === 'fridgeCatch';
+    fridgeDecor.visible = !(tier === 'low' && inA);
+    if (fridgeDoorDecor) fridgeDoorDecor.visible = fridgeDecor.visible;
+    if (fridgeShelfDecor) fridgeShelfDecor.visible = fridgeDecor.visible;
+  }
   var SEQUENCE_LABELS = { A: 'Sequence A · Fridge', B: 'Sequence B · Cutting',
     C: 'Sequence C · Collect', D: 'Sequence D · Cooking' };
   var sequenceId = 'A';
@@ -3397,9 +3490,11 @@
       if (levelIdx > unlockedLevel) return false;
       levelIndex = levelIdx;
     }
-    CVKAudio.ensure(); CVKAudio.startMusic(); CVKAudio.click();
+    CVKAudio.unlock(); // inside the PLAY tap: gesture-unlocks audio
+    CVKAudio.startMusic(); CVKAudio.click();
+    if (CVKAudio.preloadLevel) CVKAudio.preloadLevel(levelDef().items);
     paused = false; levelStartAt = elapsed;
-    uiGuardUntil = performance.now() + 450; // PLAY tap must not fall through to the fridge
+    uiGuardUntil = performance.now() + 160; // PLAY tap must not fall through
     resetGame();
     state = 'fridgeClosed';
     $('overlay-start').classList.add('hidden');
@@ -3417,7 +3512,7 @@
     updateChecklist(false);
     setSequence('A');
     updateCollectCounter(false);
-    setInstruction('Tap the fridge to open! ');
+    enterFridgeClosed();
     return true;
   }
   function showLevels() {
@@ -3438,6 +3533,9 @@
     $('collect-counter').classList.add('hidden');
     $('progress').classList.add('hidden');
     $('btn-cut').classList.add('hidden');
+    setOpenFridgeBtn(false);
+    var subEl = $('subtitle'); if (subEl) subEl.classList.add('hidden');
+    applyPerfLite();
     renderLevelCards();
   }
   function renderLevelCards() {
@@ -3511,6 +3609,7 @@
       contactBeforeSplit: false, contactAt: -1, splitAt: -1,
       contactProg: -1, splitProg: -1, juiceNearBlade: 0 };
     chopSpeed = clamp(speed || 1, 0.92, 1.08); // gesture barely changes slow cut
+    CVKAudio.speak(curDef().id, 'cut'); // pleading line as the knife moves
     chopFrom.copy(knife.position); chopFromQuat.copy(knife.quaternion);
     juiceAtCutStart = juiceSpawned;
     $('btn-cut').classList.add('hidden');
@@ -3740,7 +3839,8 @@
     piece.fallT = 0;
     selectedPiece = null; dragPiece = null;
     setInstruction('In goes the ' + piece.def.name.toLowerCase() + '… ');
-    CVKAudio.panicCry(piece.personality.whimperPitch);
+    if (!CVKAudio.speak(piece.def.id, 'cooking'))
+      CVKAudio.panicCry(piece.personality.whimperPitch);
   }
   function landInPot(piece) {
     GameState.setEntityState(piece, 'pot');
@@ -3881,7 +3981,24 @@
     if (potGlow) potGlow.material.opacity = 0.55;
     var fade = $('fade'); if (fade) fade.style.opacity = '0';
     buildChecklist();
-    spawnWhole(); // all level ingredients back on fridge shelves
+    // v4.2.1: PLAY from menu reuses the already-spawned menu ingredients
+    // (respawn disposed/rebuilt every mesh + texture upload = PLAY lag).
+    var reuseWhole = wasStart && spawnedLevel === levelIndex &&
+      pieces.length === levelDef().items.length &&
+      pieces.every(function (q) { return q.kind === 'whole'; });
+    if (reuseWhole) {
+      Object.keys(checkedSet).forEach(function (k) { delete checkedSet[k]; });
+      pieces.forEach(function (q) {
+        GameState.setEntityState(q, 'fridge');
+        q.collected = false; q.cooking = false;
+        q.group.position.copy(q.home); q.group.rotation.set(-0.14, 0, 0);
+        q.dodgeCount = 0; q.dodgeCooldown = 0; q.hopT = -1;
+        q.scaleFactor = q.scaleTarget =
+          levelDef().items.length >= 4 ? 0.82 : 0.95;
+        GameState.continuity.prev[q.id] = q.group.position.clone();
+      });
+      GameState.syncCounts();
+    } else spawnWhole(); // all level ingredients back on fridge shelves
     $('banner-complete').classList.add('hidden');
     $('btn-cut').classList.add('hidden');
     $('progress').classList.add('hidden');
@@ -3893,15 +4010,15 @@
     state = 'fridgeClosed';
     setSequence('A');
     updateCollectCounter(false);
-    setInstruction('Tap the fridge to open! ');
+    enterFridgeClosed();
   }
 
   /* ================= Sequences A + C logic ================= */
   var RIGHT_FREE_POS = new THREE.Vector3(0.92, 0.64, 1.52);
   var RIGHT_COLLECT_ANCHOR = new THREE.Vector3(3.1, 0.35, 1.55);
   var LEFT_COLLECT_ANCHOR = new THREE.Vector3(-2.6, -0.3, 3.1);
-  var HAND_BOWL_QUAT = quatFromXZ(new THREE.Vector3(-0.85, -0.25, 0.45),
-                                  new THREE.Vector3(0.15, 1, 0.25));
+  var HAND_BOWL_QUAT = quatFromXZ(new THREE.Vector3(-0.8, 0, 0.45),
+                                  new THREE.Vector3(0.55, 0.8, -0.2)); // fingers up under bowl rim
   var seqFlags = {};
   var bowlPosC = BOWL_C_POS.clone();
   var collectIntroFrom = { hand: new THREE.Vector3(), knife: new THREE.Vector3() };
@@ -3917,13 +4034,58 @@
     if (right != null) gripAmount = right;
   }
   /* ---- Sequence A ---- */
+  var doorOpenedAtMs = 0, fridgeCatchAtMs = 0;
+  var fridgeClosedAtMs = 0, fridgeLineDone = false;
+  /* v4.2.2 GUARANTEED FRIDGE: Sequence A auto-opens after 0.6s of
+     WALL-CLOCK time (setTimeout, independent of frame rate), with a big
+     HTML OPEN FRIDGE button as backup. No tap can be missed/intercepted
+     because no tap is required. */
+  function enterFridgeClosed() {
+    state = 'fridgeClosed';
+    fridgeClosedAtMs = performance.now();
+    fridgeLineDone = false;
+    setOpenFridgeBtn(true);
+    setInstruction('The fridge is opening… ');
+    applyPerfLite();
+    setTimeout(function () {
+      if (state === 'fridgeClosed' && !paused) openFridge();
+    }, 600);
+  }
+  function finishFridgeOpen() {
+    if (state !== 'fridgeOpening') return;
+    doorT = 1; doorAngle = -1.82;
+    if (fridgeDoor) fridgeDoor.rotation.y = doorAngle;
+    state = 'fridgeOpen';
+    setOpenFridgeBtn(false);
+    var f0 = fridgePieces()[0];
+    if (f0) {
+      setInstruction(levelDef().items.length > 1
+        ? 'Catch them all: ' + levelDef().items.map(function(id){return INGREDIENTS[id].name;}).join(' + ')
+        : 'Tap the ' + f0.def.name.toLowerCase() + ' to catch it! ');
+      if (!fridgeLineDone) {
+        fridgeLineDone = true;
+        // first ingredient speaks 0.5s after the door is open
+        setTimeout(function () {
+          if (state !== 'fridgeOpen' && state !== 'fridgeCatch') return;
+          setVoiceFor(f0);
+          CVKAudio.speak(f0.def.id, 'fridge');
+        }, 500);
+      }
+    }
+    applyPerfLite();
+  }
   function openFridge() {
     if (state !== 'fridgeClosed') return false;
     if (fridgeHandleGlow) fridgeHandleGlow.visible = false;
     state = 'fridgeOpening'; doorT = 0; fridgeGasped = false; seqFlags.mist = false;
+    doorOpenedAtMs = performance.now(); // wall clock: door opens in 0.8s
+    // of REAL time even at 5fps (game-time door = slow-motion freeze)
+    CVKAudio.unlock();
     CVKAudio.fridgeOpen(); CVKAudio.mistHiss();
     buzz(22);
     setInstruction('He sees you… ');
+    // forced open at 1.2s wall-clock even if frames drop to zero
+    setTimeout(function () { finishFridgeOpen(); }, 1200);
     return true;
   }
   function fridgeTireFactor(q){ return q && q.dodgeCount >= q.def.rig.tireAfter ? 0.45 : 1; }
@@ -3952,10 +4114,12 @@
   function catchFridgePiece(q) {
     if (state !== 'fridgeOpen' || !q || q.state !== 'fridge') return false;
     state = 'fridgeCatch'; fridgeCatchT = 0; fridgeCatchPiece = q;
+    fridgeCatchAtMs = performance.now();
     GameState.setEntityState(q, 'catching');
     q.bowlASlotIndex = actualCount('bowlA') + actualCount('catching') - 1;
     q.claims.bowlA = q.bowlASlotIndex;
     fridgeCatchFrom.copy(q.group.position);
+    fridgeHandFrom.copy(rightHand.position);
     seqFlags = { screamed: false, landed: false, closed: false };
     rightHand.visible = true; rightForearm.group.visible = true;
     rightHand.scale.setScalar(1.04);
@@ -3986,7 +4150,7 @@
     knife.visible = true;
     knife.position.copy(KNIFE_REST.pos); knife.quaternion.copy(KNIFE_REST.quat);
     rightHand.visible = true; rightForearm.group.visible = true;
-    rightHand.scale.setScalar(0.88);
+    rightHand.scale.setScalar(1.02);
     rightHand.position.copy(RIGHT_REST_POS); rightHand.quaternion.copy(RIGHT_REST_QUAT);
     cutBowl.visible = true; cutBowl.setOpacity(1);
     if (waitTray) waitTray.visible = levelDef().items.length > 1;
@@ -4106,7 +4270,9 @@
       p.bowlOffset = null;
     });
     cryTimer = Math.max(cryTimer, 2.2);
-    if (!CVKAudio.voiceBusy()) CVKAudio.escapeCry(pieces.length ? pieces[0].personality.whimperPitch : 1);
+    if (!CVKAudio.voiceBusy() && pieces.length &&
+        !CVKAudio.speak(pieces[0].def.id, 'escape'))
+      CVKAudio.escapeCry(pieces[0].personality.whimperPitch);
     buzz(18);
   }
   function clampEscapeCenter(p) {
@@ -4199,9 +4365,10 @@
     // caught pieces peek/cry from inside the held bowl
     pieces.forEach(function (p) {
       if (p.state !== 'bowlC' || !p.bowlOffset) return;
-      p.group.position.set(collectBowl.position.x + p.bowlOffset[0],
-        collectBowl.position.y + p.bowlOffset[1],
-        collectBowl.position.z + p.bowlOffset[2]);
+      var bk = 1 - Math.exp(-14 * dt);
+      p.group.position.x += (collectBowl.position.x + p.bowlOffset[0] - p.group.position.x) * bk;
+      p.group.position.y += (collectBowl.position.y + p.bowlOffset[1] - p.group.position.y) * bk;
+      p.group.position.z += (collectBowl.position.z + p.bowlOffset[2] - p.group.position.z) * bk;
       p.group.rotation.set(BASE_TILT + 0.12, p.side * 0.2,
         Math.sin(elapsed * 5 + p.seed) * 0.05);
     });
@@ -4442,8 +4609,7 @@
     var slot = heldBowlOffsetFor(ca.slotIndex, totalPieces(), p);
     p.claims.bowlC = ca.slotIndex;
     GameState.setEntityState(p, 'bowlC'); p.bowlOffset = slot;
-    p.group.position.set(collectBowl.position.x + slot[0],
-      collectBowl.position.y + slot[1], collectBowl.position.z + slot[2]);
+    // no position snap: poseBowlHand eases the piece into its slot
     GameState.syncCounts(); updateCollectCounter(true);
     bowlBob = 1; buzz(26); addShake(0.28, 'bowl-drop');
     setEmotion(p, 'crying');
@@ -4467,18 +4633,19 @@
     if (t < 0.3) { // hand reaches in, fingers open
       var k = smooth(t / 0.3);
       rightHand.position.lerpVectors(ca.handFrom,
-        _v.set(p.group.position.x + 0.14, p.group.position.y + 0.46,
-          p.group.position.z + 0.12), k);
+        _v.set(p.group.position.x + 0.34, p.group.position.y + 0.4,
+          p.group.position.z + 0.38), k);
       rightHand.quaternion.slerp(HAND_GRAB_QUAT, 1 - Math.exp(-10 * dt));
       setGripBoth(lerp(0.35, 0.08, k), null);
       p.squash = Math.sin(elapsed * 40) * 0.03;
     } else if (t < 0.46) { // fingers close around him
-      rightHand.position.set(p.group.position.x + 0.14,
-        p.group.position.y + 0.42, p.group.position.z + 0.12);
+      rightHand.position.set(p.group.position.x + 0.34,
+        p.group.position.y + 0.38, p.group.position.z + 0.38);
       setGripBoth(lerp(0.08, 0.95, smooth((t - 0.3) / 0.16)), null);
       if (!ca.screamed) {
         ca.screamed = true;
-        setVoiceFor(p); CVKAudio.pieceYelp(collectCount + 1);
+        setVoiceFor(p);
+        if (!CVKAudio.speak(p.def.id, 'pickup')) CVKAudio.pieceYelp(collectCount + 1);
         CVKAudio.grab(); buzz(18); addShake(0.14, 'catch');
         spawnJuiceBurst(p.group.position, p.def, 8, 0.7, 'pickup');
         cryTimer = Math.max(cryTimer, 1.2);
@@ -4490,8 +4657,8 @@
       p.group.position.lerpVectors(ca.from, bowlTop, k2);
       p.group.position.y += Math.sin(k2 * Math.PI) * 0.42;
       p.group.rotation.z = Math.sin(elapsed * p.def.rig.pickupWiggle + p.personality.phase) * 0.13;
-      rightHand.position.set(p.group.position.x + 0.14,
-        p.group.position.y + 0.42, p.group.position.z + 0.12);
+      rightHand.position.set(p.group.position.x + 0.34,
+        p.group.position.y + 0.38, p.group.position.z + 0.38);
       setGripBoth(0.95, null);
       if (Math.random() < 0.35) burstTearsFromEyes([p], 1, 0.5);
     } else if (t < 0.93) { // release: drops into the bowl
@@ -4605,6 +4772,9 @@
       if (fridgeHandleGlow) fridgeHandleGlow.visible = false;
       updateFridgeIdle(dt, false);
     } else if (state === 'fridgeClosed') {
+      // wall-clock auto-open (also fires via setTimeout in enterFridgeClosed)
+      if (fridgeClosedAtMs && performance.now() - fridgeClosedAtMs > 600)
+        openFridge();
       if (fridgeHandleGlow) {
         var glowOn = state === 'fridgeClosed';
         fridgeHandleGlow.visible = glowOn;
@@ -4618,9 +4788,12 @@
     } else if (state === 'fridgeOpening' || state === 'fridgeOpen' ||
                state === 'fridgeCatch') {
       if (state === 'fridgeOpening') {
-        doorT += dt / 0.95;
+        doorT += dt / 0.8;
+        if (timeScale === 1 && doorOpenedAtMs)
+          doorT = Math.max(doorT, (performance.now() - doorOpenedAtMs) / 800);
         doorAngle = -1.82 * smooth(clamp(doorT, 0, 1));
-        if (!seqFlags.mist && doorT > 0.22) { seqFlags.mist = true; spawnMist(16); }
+        if (!seqFlags.mist && doorT > 0.22) { seqFlags.mist = true;
+          if (!IS_TOUCH_DEV) spawnMist(16); } // no mist on touch Low
         if (!fridgeGasped && doorT > 0.45) {
           fridgeGasped = true;
           setVoiceFor(fridgePieces()[0]);
@@ -4628,17 +4801,9 @@
           cryTimer = Math.max(cryTimer, 2.6);
           pieces.forEach(function(q){ q.squashV -= q.def.rig.pickupSquash; });
           burstTearsFromEyes(pieces, 4, 0.8);
-          spawnMist(8);
+          if (!IS_TOUCH_DEV) spawnMist(8);
         }
-        if (doorT >= 1) {
-          state = 'fridgeOpen';
-          var f0 = fridgePieces()[0];
-          setInstruction(levelDef().items.length > 1
-            ? 'Catch them all: ' + levelDef().items.map(function(id){return INGREDIENTS[id].name;}).join(' + ')
-            : 'Catch the ' + f0.def.name.toLowerCase() + '! ');
-          setVoiceFor(f0);
-          if (!CVKAudio.voiceBusy()) CVKAudio.whimper(f0.personality.whimperPitch);
-        }
+        if (doorT >= 1) finishFridgeOpen();
       }
       if (fridgeDoor) fridgeDoor.rotation.y = doorAngle;
       var lightAmt = clamp(-doorAngle / 1.82, 0, 1);
@@ -4650,14 +4815,17 @@
         var q = fridgeCatchPiece;
         updateFridgeIdle(dt, true); // the others keep dodging
         fridgeCatchT += dt / 2.35;
+        if (timeScale === 1 && fridgeCatchAtMs)
+          fridgeCatchT = Math.max(fridgeCatchT,
+            (performance.now() - fridgeCatchAtMs) / 2350);
         var t = clamp(fridgeCatchT, 0, 1);
         var bowlSlot = fridgeBowlSlotFor(q.bowlASlotIndex, levelDef().items.length);
         var bowlTopA = bowlSlot.clone(); bowlTopA.y = 0.4;
         if (t < 0.27) {
           var k = smooth(t / 0.27);
-          rightHand.position.lerpVectors(_v.set(2.05, 0.1, 2.7),
-            new THREE.Vector3(fridgeCatchFrom.x + 0.16, fridgeCatchFrom.y + 0.62,
-              fridgeCatchFrom.z + 0.42), k);
+          rightHand.position.lerpVectors(fridgeHandFrom,
+            _v2.set(fridgeCatchFrom.x + 0.5, fridgeCatchFrom.y + 0.22,
+              fridgeCatchFrom.z + 0.62), k);
           setGripBoth(lerp(0.3, 0.08, k), null);
           q.group.rotation.z = Math.sin(elapsed * 34) * 0.045;
         } else if (t < 0.4) {
@@ -4666,7 +4834,8 @@
             seqFlags.screamed = true;
             setEmotion(q, 'screaming');
             setVoiceFor(q);
-            CVKAudio.catchScream(); CVKAudio.grab(); buzz(24);
+            if (!CVKAudio.speak(q.def.id, 'pickup')) CVKAudio.catchScream();
+            CVKAudio.grab(); buzz(24);
             cryTimer = Math.max(cryTimer, 2.2);
             q.squashV -= 3.0;
             burstTearsFromEyes([q], q.def.rig.pickupTears, 1.0);
@@ -4677,8 +4846,8 @@
           q.group.position.lerpVectors(fridgeCatchFrom, bowlTopA, k2);
           q.group.position.y += Math.sin(k2 * Math.PI) * 0.55;
           q.group.rotation.set(-0.3, 0, Math.sin(elapsed * q.def.rig.pickupWiggle) * 0.13);
-          rightHand.position.set(q.group.position.x + 0.16,
-            q.group.position.y + 0.6, q.group.position.z + 0.38);
+          rightHand.position.set(q.group.position.x + 0.5,
+            q.group.position.y + 0.22, q.group.position.z + 0.62);
           setGripBoth(0.95, null);
           if (Math.random() < 0.4) burstTearsFromEyes([q], 1, 0.55);
         } else if (t < 0.86) {
@@ -4702,6 +4871,20 @@
             burstTearsFromEyes([q], 4, 0.7);
           }
         } else { // hand retreats; door closes only when ALL collected
+          // v4.2.1: a slow frame can jump t past the landing window;
+          // landing must still register or the catch soft-locks.
+          if (!seqFlags.landed) {
+            seqFlags.landed = true;
+            q.group.position.copy(bowlSlot);
+            GameState.setEntityState(q, 'bowlA'); q.scaleTarget = 0.5;
+            q.collected = true; q.squashV -= 3.2;
+            checkedSet[q.ingIdx] = true; GameState.syncCounts();
+            bowlBob = 1; buzz([26, 40, 26]); addShake(0.22, 'bowl-drop');
+            CVKAudio.bowlClink(); updateChecklist(true);
+            CVKAudio.checklistChime();
+            setInstruction('Got the ' + q.def.name.toLowerCase() + '! ' +
+              ' ' + collectedCount + '/' + levelDef().items.length);
+          }
           rightHand.position.lerp(_v.set(2.1, 0.5, 2.8), 1 - Math.exp(-6 * dt));
           setGripBoth(0.3, null);
           q.group.position.set(bowlSlot.x,
@@ -4938,7 +5121,8 @@
       return hits.length ? hits[0].object.userData.piece : null;
     });
   }
-  canvas.addEventListener('pointerdown', function (e) {
+  var lastPointerEventAt = 0;
+  function onDown(e) {
     if (performance.now() < uiGuardUntil) return; // UI transition tap-through guard
     pointerDown = true;
     pointerNDCFromEvent(e);
@@ -4955,11 +5139,9 @@
         var d = Math.hypot(sp.x - e.clientX, sp.y - e.clientY);
         if (d < bestFd) { bestFd = d; bestF = q; bestPs = sp; }
       });
-      if (bestF && bestFd < 145) catchFridgePiece(bestF);
-      else if (bestF && bestFd < 235) {
-        if (!dodgeFridgePiece(bestF, e.clientX < bestPs.x ? 1 : -1) && bestFd < 205)
-          catchFridgePiece(bestF);
-      }
+      // v4.2.2 huge target: tap anywhere near the ingredient catches it
+      if (bestF && bestFd < 360) catchFridgePiece(bestF);
+      else if (bestF) dodgeFridgePiece(bestF, e.clientX < bestPs.x ? 1 : -1);
     } else if (state === 'collect') {
       var near = nearestEscapePiece(e.clientX, e.clientY);
       if (near.piece && near.dist < 155) catchPiece(near.piece);
@@ -5004,8 +5186,8 @@
         if (hitPot) dropIntoPot(selectedPiece);
       }
     }
-  });
-  canvas.addEventListener('pointermove', function (e) {
+  }
+  function onMove(e) {
     pointerNDCFromEvent(e);
     if (state === 'fridgeClosed' && downInfo &&
         Math.abs(e.clientX - downInfo.x) > 48) openFridge(); // drag door open
@@ -5059,7 +5241,7 @@
         }
       }
     }
-  });
+  }
   function pointerEnd(e) {
     pointerDown = false;
     if (!dragPiece && state === 'transfer' && downInfo &&
@@ -5092,13 +5274,53 @@
     }
     downInfo = null;
   }
+  canvas.addEventListener('pointerdown', function (e) {
+    lastPointerEventAt = performance.now(); onDown(e);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    lastPointerEventAt = performance.now(); onMove(e);
+  });
   canvas.addEventListener('pointerup', pointerEnd);
   canvas.addEventListener('pointercancel', pointerEnd);
+  /* v4.2.2 touch fallback: some Android file viewers/WebViews deliver
+     touch events unreliably as pointer events. If pointer events are
+     flowing (Chrome), touch handlers stand down (dedupe window). */
+  function touchPoint(e) {
+    var t = (e.changedTouches && e.changedTouches[0]) ||
+            (e.touches && e.touches[0]);
+    return t ? { clientX: t.clientX, clientY: t.clientY,
+                 timeStamp: e.timeStamp } : null;
+  }
+  canvas.addEventListener('touchstart', function (e) {
+    if (performance.now() - lastPointerEventAt < 800) return;
+    var pt = touchPoint(e); if (pt) { e.preventDefault(); onDown(pt); }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', function (e) {
+    if (performance.now() - lastPointerEventAt < 800) return;
+    var pt = touchPoint(e); if (pt) { e.preventDefault(); onMove(pt); }
+  }, { passive: false });
+  canvas.addEventListener('touchend', function (e) {
+    if (performance.now() - lastPointerEventAt < 800) return;
+    var pt = touchPoint(e); if (pt) pointerEnd(pt);
+  }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 
   $('btn-start').addEventListener('click', function () { startGame(levelIndex); });
+  var openFridgeBtn = $('btn-open-fridge');
+  if (openFridgeBtn) openFridgeBtn.addEventListener('click', function () {
+    CVKAudio.unlock(); openFridge();
+  });
+  /* v4.2.2: decode first level's fridge/pickup lines during menu idle
+     (AudioContext starts suspended pre-gesture; decode still works), so
+     the potato can speak the moment the door opens. */
+  setTimeout(function () {
+    try {
+      CVKAudio.ensure();
+      if (CVKAudio.preloadLevel) CVKAudio.preloadLevel(levelDef().items);
+    } catch (e) {}
+  }, 700);
   $('btn-next').addEventListener('click', function () {
     CVKAudio.click(); startGame(Math.min(levelIndex + 1, LEVELS.length - 1)); });
   $('btn-levels').addEventListener('click', function () { CVKAudio.click(); showLevels();
@@ -5224,7 +5446,7 @@
   });
 
   /* ================= knife + right hand animation ================= */
-  var _gripPos = new THREE.Vector3(), _wrist = new THREE.Vector3();
+  var _gripPos = new THREE.Vector3(), _gripTmp = new THREE.Vector3(), _wrist = new THREE.Vector3();
   function knifeTip(out) {
     knife.updateMatrixWorld();
     return knife.localToWorld(out.set(-1.1, -0.04, 0));
@@ -5234,13 +5456,13 @@
     currentGripX = gripX == null ? 0.38 : gripX;
     knife.updateMatrixWorld();
     rightHand.position.copy(knife.localToWorld(
-      _gripPos.set(currentGripX, -0.03, -0.02)));
+      _gripPos.set(currentGripX, 0.03, -0.14)));
     rightHand.quaternion.copy(knife.quaternion);
   }
   function handleAnchorWorld(out) {
     knife.updateMatrixWorld();
     return knife.localToWorld((out || new THREE.Vector3())
-      .set(currentGripX, -0.03, -0.02));
+      .set(currentGripX, 0.03, -0.14));
   }
   /* Cut 1: blade over centre line, tip up-screen; presses DOWN slowly,
      sinking through the potato over CUT_MAIN[0] seconds. */
@@ -5317,7 +5539,7 @@
       if (t < 0.45) {
         var k = smooth(t / 0.45);
         knife.updateMatrixWorld();
-        _gripPos.copy(knife.localToWorld(new THREE.Vector3(0.38, -0.03, -0.02)));
+        _gripPos.copy(knife.localToWorld(_gripTmp.set(0.38, 0.03, -0.14)));
         rightHand.position.lerpVectors(RIGHT_REST_POS, _gripPos, k);
         rightHand.position.y += Math.sin(k * Math.PI) * 0.16;
         rightHand.quaternion.slerpQuaternions(RIGHT_REST_QUAT, KNIFE_REST.quat, k);
@@ -5502,7 +5724,7 @@
       // gripping it from above-right so the face stays visible
       if (dragPiece && state === 'transfer') {
         rightHand.visible = true; rightForearm.group.visible = true;
-        rightHand.scale.setScalar(0.88);
+        rightHand.scale.setScalar(1.02);
         rightHand.position.set(dragPiece.group.position.x + 0.34,
           dragPiece.group.position.y + 0.48,
           dragPiece.group.position.z + 0.3);
@@ -5830,6 +6052,8 @@
 
   /* ================= pot / water / boiling ================= */
   function updatePot(dt) {
+    if (sceneMode !== 'cook' && boiling < 0.01 && state !== 'transfer')
+      return; // water vertex loop must not run during the fridge
     var boilTarget = sceneMode === 'cook'
       ? (actualCount('pot') >= totalPieces() ? 1.9 : potCount > 0 ? 1.55 : 0.95) : 0;
     boiling = damp(boiling, boilTarget, 1.3, dt);
@@ -5863,16 +6087,67 @@
   /* ================= main loop ================= */
   var clock = new THREE.Clock();
   var timeScale = 1; // test hook only; 1 in normal play
+  /* v4.1 SMOOTHNESS: fixed-timestep simulation (60Hz substeps,
+     accumulator) decoupled from render rate, so hand/camera/piece
+     motion is identical at 30/60/120Hz and never lurches when a frame
+     dips. Long hitches are clamped instead of teleporting objects. */
+  var STEP = 1 / 60, accum = 0;
+  var frameStats = { frames: 0, maxDt: 0, over50: 0, handMaxJump: 0,
+    handMaxSpeed: 0, samples: 0 };
+  var _prevHandPos = null;
   function animate() {
     requestAnimationFrame(animate);
-    var dt = Math.min(clock.getDelta(), 0.05);
-    if (!paused) for (var ts = 0; ts < timeScale; ts++) stepGame(dt);
+    var rawDt = clock.getDelta();
+    var dt = Math.min(rawDt, 0.1);
+    frameStats.frames++;
+    if (rawDt > frameStats.maxDt && frameStats.frames > 30)
+      frameStats.maxDt = rawDt;
+    if (rawDt > 0.05 && frameStats.frames > 30) frameStats.over50++;
+    if (!paused) {
+      accum += dt * timeScale;
+      var guard = 0;
+      // v4.2.1: cap 3 substeps/frame in real play. At low FPS the old
+      // 6 substeps burned the frame budget simulating, starving render;
+      // door/catch are wall-clock driven so play still progresses.
+      var maxSteps = timeScale > 1 ? 16 * timeScale : 3;
+      while (accum >= STEP && guard < maxSteps) { stepGame(STEP); accum -= STEP; guard++; }
+      if (guard >= maxSteps) accum = 0; // drop backlog: slow-mo beats spiral
+      // hand smoothness metric (position jump per rendered frame)
+      if (rightHand.visible) {
+        if (_prevHandPos) {
+          var jump = rightHand.position.distanceTo(_prevHandPos);
+          frameStats.samples++;
+          if (jump > frameStats.handMaxJump) frameStats.handMaxJump = jump;
+          if (dt > 0 && jump / dt > frameStats.handMaxSpeed)
+            frameStats.handMaxSpeed = jump / dt;
+        }
+        _prevHandPos = (_prevHandPos || new THREE.Vector3()).copy(rightHand.position);
+      } else _prevHandPos = null;
+    }
     updateDust(paused ? 0 : dt); updateLighting(dt);
     frames++;
     if (window.CVK_POST) window.CVK_POST.render(scene, camera); else renderer.render(scene, camera);
   }
+  var stateEnteredAt = 0, lastStateSeen = '';
   function stepGame(dt) {
     elapsed += dt;
+    // v4.1 FRIDGE WATCHDOG: sequence A can never soft-lock. If the door
+    // opening or catch animation stalls (slow device, dropped frames),
+    // force it forward so the fridge always shows and play continues.
+    if (state !== lastStateSeen) { lastStateSeen = state; stateEnteredAt = elapsed; }
+    if (state === 'fridgeOpening' &&
+        (elapsed - stateEnteredAt > 4 ||
+         (doorOpenedAtMs && performance.now() - doorOpenedAtMs > 1500))) {
+      doorT = 1; doorAngle = -1.82;
+      if (fridgeDoor) fridgeDoor.rotation.y = doorAngle;
+    }
+    if (state === 'fridgeCatch' && elapsed - stateEnteredAt > 6)
+      fridgeCatchT = Math.max(fridgeCatchT, 1);
+    if ((state === 'fridgeClosed' || state === 'fridgeOpen' ||
+         state === 'fridgeOpening' || state === 'fridgeCatch') &&
+        !fridgeGroup.visible) {
+      fridgeGroup.visible = true; // fridge must always show in Sequence A
+    }
     updateKnifeAndHands(dt);
     updateGrip(dt);
     updateEmotion(dt);
@@ -5949,8 +6224,9 @@
       if (ang > camTrack.maxAngDeg) camTrack.maxAngDeg = ang;
       if (ang / dt > camTrack.maxAngSpeed) camTrack.maxAngSpeed = ang / dt;
     }
-    _prevCamPos = _camPos.clone();
-    _prevCamDir = _camDir.clone();
+    if (!_prevCamPos) { _prevCamPos = new THREE.Vector3();
+      _prevCamDir = new THREE.Vector3(); }
+    _prevCamPos.copy(_camPos); _prevCamDir.copy(_camDir);
     _baseCamPos.copy(_camPos);
     camera.position.copy(_camPos);
     camera.lookAt(_camLook);
@@ -5969,6 +6245,80 @@
     }
     camera.updateMatrixWorld(true);
   }
+  /* v4.2.1 static merge + matrix freeze: the fridge scene alone was
+     219 visible meshes / 282 draw calls. Static props (not door/bowls/
+     knife/hands/water/glow/clock) sharing a material are merged into
+     one mesh per material per scene group; the rest get baked matrices. */
+  (function mergeStatic() {
+    var skip = /door|bowl|knife|hand|glow|ring|water|foam|clock|guide|tray|flame|steam|bubble|mist|handle|decor/i;
+    function mergeGeos(geos) {
+      var pos = [], nor = [], uv = [], idx = [], off = 0;
+      for (var i = 0; i < geos.length; i++) {
+        var g = geos[i], pa = g.attributes.position,
+            na = g.attributes.normal, ua = g.attributes.uv;
+        if (!pa || !na || !ua) return null;
+        for (var j = 0; j < pa.count; j++) {
+          pos.push(pa.getX(j), pa.getY(j), pa.getZ(j));
+          nor.push(na.getX(j), na.getY(j), na.getZ(j));
+          uv.push(ua.getX(j), ua.getY(j));
+        }
+        if (g.index) for (var k = 0; k < g.index.count; k++)
+          idx.push(g.index.getX(k) + off);
+        else for (var k2 = 0; k2 < pa.count; k2++) idx.push(k2 + off);
+        off += pa.count;
+      }
+      var out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      out.setIndex(idx);
+      return out;
+    }
+    [fridgeGroup, cutGroup, cookGroup].forEach(function (g) {
+      if (!g) return;
+      var buckets = {}, eligible = [];
+      g.traverse(function (o) {
+        if (!o.isMesh || Array.isArray(o.material)) return;
+        var n = o, bad = false;
+        while (n && n !== g) { if (skip.test(n.name || '')) { bad = true; break; } n = n.parent; }
+        if (bad || o.material.transparent) {
+          o.updateWorldMatrix(true, false);
+          if (!bad) { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; }
+          return;
+        }
+        eligible.push(o);
+      });
+      eligible.forEach(function (o) {
+        var key = o.material.uuid + '|' + (o.castShadow ? 1 : 0) +
+          '|' + (o.receiveShadow ? 1 : 0);
+        (buckets[key] = buckets[key] || { mat: o.material, cast: o.castShadow,
+          recv: o.receiveShadow, geos: [], meshes: [] }).meshes.push(o);
+      });
+      Object.keys(buckets).forEach(function (key) {
+        var b = buckets[key];
+        if (b.meshes.length < 2) {
+          var o = b.meshes[0];
+          o.updateWorldMatrix(true, false);
+          o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false;
+          return;
+        }
+        b.meshes.forEach(function (o) {
+          o.updateWorldMatrix(true, false);
+          var geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+          b.geos.push(geo);
+          if (o.parent) o.parent.remove(o);
+        });
+        var merged = mergeGeos(b.geos);
+        if (!merged) return;
+        var m = new THREE.Mesh(merged, b.mat);
+        m.castShadow = b.cast; m.receiveShadow = b.recv;
+        m.name = 'merged-static';
+        m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false;
+        g.add(m);
+      });
+    });
+    scene.matrixAutoUpdate = false;
+  })();
   resetGame(); // initial fridge scene behind the start overlay
   animate();
 
@@ -5985,6 +6335,7 @@
     });
   }
   window.__cvk = {
+    onQualityChanged: function () { applyPerfLite(); },
     version: VERSION, scene: scene, camera: camera, renderer: renderer,
     ingredients: INGREDIENTS,
     get state() { return state; },
@@ -6036,6 +6387,9 @@
     get camPos() { return [+camera.position.x.toFixed(2), +camera.position.y.toFixed(2), +camera.position.z.toFixed(2)]; },
     get camBlend() { return +camBlend.toFixed(3); },
     get voiceType() { return CVKAudio.voiceType(); },
+    get speechLog() { return CVKAudio.speechLog ? CVKAudio.speechLog() : []; },
+    get samplesLoaded() { return CVKAudio.samplesLoaded ? CVKAudio.samplesLoaded() : 0; },
+    get mouthLevelNow() { return +CVKAudio.mouthLevel().toFixed(3); },
     get musicDucked() { return CVKAudio.musicDucked(); },
     get nextPiece() { var n = nextTrayPiece(); return n ? pieces.indexOf(n) : -1; },
     get sidePotInCutScene() { return !!cutGroup.getObjectByName('pot'); },
@@ -6049,6 +6403,23 @@
       return n;
     },
     get gripAmount() { return +gripAmount.toFixed(3); },
+    get frameStats() { return { frames: frameStats.frames,
+      maxDt: +frameStats.maxDt.toFixed(3), over50: frameStats.over50,
+      handMaxJump: +frameStats.handMaxJump.toFixed(3),
+      handMaxSpeed: +frameStats.handMaxSpeed.toFixed(2),
+      samples: frameStats.samples }; },
+    get handPose() { return rightHand.userData.poseName; },
+    get handCurl() { return rightHand.userData.curl.map(function (c) {
+      return +c.toFixed(2); }); },
+    debugShowHand: function (pose) { // screenshot/test setup only
+      rightHand.visible = true; rightForearm.group.visible = true;
+      var P = HAND_POSES[pose] || HAND_POSES.fridgeReach;
+      rightHand.userData.setPose(pose, P.curl, P.thumb, P.spread);
+      rightHand.userData.curl = rightHand.userData.curlTarget.slice();
+      rightHand.userData.thumbCurl = rightHand.userData.thumbTarget;
+      rightHand.userData.spread = rightHand.userData.spreadTarget;
+      return pose;
+    },
     get hapticCalls() { return hapticCalls; },
     get hapticsGuarded() { return typeof buzz === 'function'; },
     get sequenceId() { return sequenceId; },
